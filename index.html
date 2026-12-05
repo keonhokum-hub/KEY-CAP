@@ -1038,8 +1038,23 @@ function buzz(ms){
 }
 
 /* ── audio engine ────────────────────────────── */
+/* 키캡 축 소리 전용 게인(+3.5dB): 팝잇과 번갈아 눌러도 크기가 비슷하게 들리도록 키캡만 올린다.
+   음색(주파수·Q·엔벨로프)은 그대로 두고 진폭만 곱하므로 축마다의 소리는 그대로다. */
+var KEYCAP_GAIN = 1.5;
+/* 출력 피크 가드: 아주 빠른 연타에서 순간 합이 1.0 을 넘어 찍히는(클리핑) 것을 막는다.
+   0.85 아래는 손대지 않으므로 팝잇·왁스·패드 소리는 지금과 똑같다. */
+var LIMIT_KNEE = .85, LIMIT_CEIL = .945;
+var LIMIT_CURVE = (function(){
+  var n = 4096, c = new Float32Array(n), k = LIMIT_CEIL - LIMIT_KNEE;
+  for(var i=0;i<n;i++){
+    var u = i/(n-1)*2-1, a = Math.abs(u);
+    var y = a<=LIMIT_KNEE ? a : LIMIT_CEIL - k*Math.exp(-(a-LIMIT_KNEE)/k);
+    c[i] = u<0 ? -y : y;
+  }
+  return c;
+})();
 var A = {
-  ctx:null, master:null, noise:null,
+  ctx:null, master:null, noise:null, keyBus:null,
   /* 오디오 그래프는 미리 만들어 둔다: 첫 타격에서 컨텍스트를 만드느라 생기는 끊김 방지 */
   build:function(){
     if(this.ctx) return this.ctx;
@@ -1052,7 +1067,13 @@ var A = {
       comp.attack.value = .002; comp.release.value = .12;
       this.master = this.ctx.createGain();
       this.master.gain.value = .78;
-      this.master.connect(comp); comp.connect(this.ctx.destination);
+      var lim = this.ctx.createWaveShaper();
+      lim.curve = LIMIT_CURVE; lim.oversample = 'none';
+      this.master.connect(comp); comp.connect(lim); lim.connect(this.ctx.destination);
+      /* 키캡 소리만 통과하는 전용 버스 (다른 모드 소리는 master 로 바로 간다) */
+      this.keyBus = this.ctx.createGain();
+      this.keyBus.gain.value = KEYCAP_GAIN;
+      this.keyBus.connect(this.master);
       var len = Math.floor(this.ctx.sampleRate*.7);
       var buf = this.ctx.createBuffer(1,len,this.ctx.sampleRate);
       var d = buf.getChannelData(0);
@@ -1082,7 +1103,7 @@ var A = {
       g.gain.setValueAtTime(.0002,t);
       g.gain.exponentialRampToValueAtTime(peak,t+atk);
       g.gain.exponentialRampToValueAtTime(.0002,t+atk+dec);
-      src.connect(f); f.connect(g); g.connect(o.dest||this.master);
+      src.connect(f); f.connect(g); g.connect(o.dest||this._kdest||this.master);
       var off = Math.random()*Math.max(0,this.noise.duration-.7);
       src.start(t,off,atk+dec+.02);
       src.stop(t+atk+dec+.04);
@@ -1118,7 +1139,7 @@ var A = {
         f.frequency.value=o.lp; f.Q.value=o.q||.8;
         osc.connect(f); node=f;
       }
-      node.connect(g); g.connect(o.dest||this.master);
+      node.connect(g); g.connect(o.dest||this._kdest||this.master);
       osc.start(t); osc.stop(t+atk+dec+.06);
       if(lfo){ lfo.start(t); lfo.stop(t+atk+dec+.06); }
     }catch(e){}
@@ -1132,10 +1153,15 @@ var A = {
     while(hs.length && now-hs[0]>140) hs.shift();
     hs.push(now);
     this._lite=hs.length>9;
-    if(switchId==='red') this.keyDownRed(c,i);
-    else if(switchId==='brown') this.keyDownBrown(c,i);
-    else if(switchId==='black') this.keyDownBlack(c,i);
-    else this.keyDownBlue(c,i);
+    /* 이 타격에서 만드는 소리는 전부 키캡 버스로 보낸다 (끝나면 반드시 되돌린다) */
+    var prevDest=this._kdest;
+    this._kdest=this.keyBus||null;
+    try{
+      if(switchId==='red') this.keyDownRed(c,i);
+      else if(switchId==='brown') this.keyDownBrown(c,i);
+      else if(switchId==='black') this.keyDownBlack(c,i);
+      else this.keyDownBlue(c,i);
+    }finally{ this._kdest=prevDest; }
   },
   /* 청축: 클릭 재킷이 3.5–7.5kHz에서 '짹' 하고 튀는 청량한 딱딱 — 저역 없음 */
   keyDownBlue:function(c,i){
