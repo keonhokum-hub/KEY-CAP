@@ -470,7 +470,7 @@ canvas{display:block;touch-action:none;border-radius:26px}
 
 
 /* ── pop it (5×5 rainbow) ────────────────── */
-.popwrap{flex:1 1 auto;min-height:0;width:100%;display:grid;place-items:center}
+.popwrap{flex:1 1 auto;min-height:0;width:100%;display:grid;place-items:center;justify-content:center;align-content:center;padding:0}
 .pop-stage{
   position:relative;flex:0 0 auto;
   width:var(--popSide,300px);height:var(--popSide,300px);
@@ -1955,7 +1955,8 @@ function fitPop(){
   if(!vh||!vw) return;
   var chrome=(foot?foot.offsetHeight:40)+(hint?hint.offsetHeight:15)+24;
   var availH=Math.max(180, vh-chrome);
-  var sidePx=Math.floor(Math.min(vw+24, availH, 560));
+  /* 화면(뷰) 폭을 절대 넘지 않게 한다 — 넘치면 그리드 트랙이 넓어져 오른쪽으로 밀린다 */
+  var sidePx=Math.floor(Math.min(vw, availH, 560));
   if(sidePx<120) return;
   if(sidePx===popSidePx) return;
   popSidePx=sidePx;
@@ -2084,7 +2085,7 @@ var waxS={
   sx:1, sy:1, vx:0, vy:0, tilt:0, vtilt:0,
   pressed:false, pressAmt:0, rubbing:false, lastRub:0,
   wob:0, wobT:0, ballSq:0, ballV:0,
-  split:null, taps:0
+  seams:[], chunks:[], taps:0
 };
 function buildPips(){
   pipEl.innerHTML='';
@@ -2288,6 +2289,13 @@ function polyPath(g,poly,r,inset){
   }
   g.closePath();
 }
+/* 여러 구멍을 한 패스로 묶을 때 쓰는 경로 추가 (beginPath 없이) */
+function polyPathAdd(g,poly,r){
+  var v=poly.verts;
+  g.moveTo(v[0][0]*r, v[0][1]*r);
+  for(var i=1;i<v.length;i++) g.lineTo(v[i][0]*r, v[i][1]*r);
+  g.closePath();
+}
 function inPoly(px,py,poly){
   var v=poly.verts, c=false;
   for(var i=0,j=v.length-1;i<v.length;j=i++){
@@ -2385,119 +2393,160 @@ function bump(fromX,fromY){
   waxS.vy+=.35;
 }
 
-/* the tap itself: a bite right under the finger, cracks radiating from it */
-/* 금이 간 조각이 그 자리에서 떨어져 나간다: 조각 → 파편 + 구멍.
+/* ── 껍질 조각(청크) ───────────────────────────────
+   왁스 껍질은 처음부터 일곱 조각으로 갈라져 있다. 타격할 때마다 누른 자리의 조각이
+   굵은 파단선을 따라 통째로 벗겨져 그 자리에 말랑이 속이 드러나고, 일곱 번째 타격이
+   마지막 조각을 떼어 내며 껍질 전체가 벗겨진다. */
+var CHUNKS=7;
+function wrapPi(a){ a=(a%TAU+TAU)%TAU; return a>Math.PI?a-TAU:a; }
+function polyArea(v){
+  var a=0;
+  for(var i=0;i<v.length;i++){
+    var j=(i+1)%v.length;
+    a+=v[i][0]*v[j][1]-v[j][0]*v[i][1];
+  }
+  return Math.abs(a)*.5;
+}
+
+/* 파단선: 중심에서 테두리까지 톱니처럼 꺾이며 올라가는 굵은 균열선 */
+function buildChunks(){
+  var st=waxS, N=CHUNKS, i, k, s;
+  st.seams=[]; st.chunks=[];
+  var base=[];
+  for(i=0;i<N;i++) base.push((i/N)*TAU+(Math.random()-.5)*(TAU/N)*.20);
+  base.sort(function(a,b){ return a-b; });
+  for(i=0;i<N;i++){
+    var a0=base[i], pts=[], r0=.04+Math.random()*.30, steps=9, drift=0;
+    for(s=0;s<=steps;s++){
+      var f=s/steps;
+      var rr=r0+(.966-r0)*Math.pow(f,.88);
+      drift+=(Math.random()-.5)*(.022+.055*f);
+      if(Math.random()<.22) drift+=(Math.random()<.5?-1:1)*(.040+.055*f);  /* 뾰족하게 꺾이는 톱니 */
+      drift=clamp(drift,-.30,.30);
+      var ang=a0+drift;
+      var x=Math.cos(ang)*rr, y=Math.sin(ang)*rr;
+      var dd=Math.sqrt(x*x+y*y)||1;
+      if(dd>.966){ x*=.966/dd; y*=.966/dd; }
+      pts.push([x,y]);
+    }
+    st.seams.push({pts:pts, pop:0, a:a0, nx:0, ny:0});
+  }
+  for(i=0;i<N;i++){
+    var sm=st.seams[i], p0=sm.pts[0], p1=sm.pts[sm.pts.length-1];
+    var tx=p1[0]-p0[0], ty=p1[1]-p0[1], tl=Math.sqrt(tx*tx+ty*ty)||1;
+    sm.nx=-ty/tl; sm.ny=tx/tl;
+  }
+  /* 조각의 윤곽: 파단선 A → 테두리를 따라 호 → 파단선 B(역순) */
+  for(i=0;i<N;i++){
+    var A=st.seams[i], B=st.seams[(i+1)%N];
+    var verts=[], ax=0, ay=0, cnt=0;
+    for(k=0;k<A.pts.length;k++){ verts.push([A.pts[k][0],A.pts[k][1]]); ax+=A.pts[k][0]; ay+=A.pts[k][1]; cnt++; }
+    var pa=A.pts[A.pts.length-1], pb=B.pts[B.pts.length-1];
+    var aa=Math.atan2(pa[1],pa[0]), ab=Math.atan2(pb[1],pb[0]);
+    var span=ab-aa; while(span<=0) span+=TAU;
+    var arcN=Math.max(2, Math.ceil(span/.24));
+    for(k=1;k<arcN;k++){
+      var at=aa+span*(k/arcN), ar=.972+Math.random()*.020;
+      var ax2=Math.cos(at)*ar, ay2=Math.sin(at)*ar;
+      verts.push([ax2,ay2]); ax+=ax2; ay+=ay2; cnt++;
+    }
+    for(k=B.pts.length-1;k>=0;k--){ verts.push([B.pts[k][0],B.pts[k][1]]); ax+=B.pts[k][0]; ay+=B.pts[k][1]; cnt++; }
+    /* 중심 쪽 닫는 변도 곧게 긋지 않고 안으로 꺾어 조각의 밑동을 톱니처럼 만든다 */
+    var ia=A.pts[0], ib=B.pts[0];
+    var mx=(ia[0]+ib[0])*.5, my=(ia[1]+ib[1])*.5;
+    var vl=Math.sqrt(mx*mx+my*my)||1;
+    verts.push([mx-vl*.10*(mx/vl)+ (Math.random()-.5)*.05, my-vl*.10*(my/vl)+(Math.random()-.5)*.05]);
+    st.chunks.push({
+      verts:verts, cx:ax/cnt, cy:ay/cnt, r:1,
+      seamA:i, seamB:(i+1)%N, peeled:false,
+      ang:(aa+span*.5+TAU)%TAU, area:polyArea(verts)
+    });
+  }
+}
+
+/* 누른 자리의 조각: 누른 점이 속한 조각, 없으면 각도상 가장 가까운 남은 조각 */
+function chunkAt(nx,ny){
+  var st=waxS, i, best=null, bd=1e9;
+  if(!st.chunks || !st.chunks.length) buildChunks();
+  var ang=Math.atan2(ny,nx);
+  for(i=0;i<st.chunks.length;i++){
+    var c=st.chunks[i];
+    if(c.peeled) continue;
+    if(inPoly(nx,ny,c)) return c;
+    var d=Math.abs(wrapPi(c.ang-ang));
+    if(d<bd){ bd=d; best=c; }
+  }
+  return best;
+}
+
+/* 조각 하나가 파단선을 따라 통째로 벗겨진다 — 그 자리에 말랑이 속이 드러난다.
    소리와 진동은 타격(fractureAt)에서 한 번만 낸다 — 여기서는 절대 소리를 내지 않는다. */
-function detachChip(chip, shards){
-  waxS.polys.push({cx:chip.cx, cy:chip.cy, r:chip.r, verts:chip.verts});
-  if(waxS.polys.length>16) waxS.polys.shift();
-  spawnShards(shards===undefined?7:shards, .95, chip.cx*.92, chip.cy*.92);
-  waxS.ballV+=1.3; waxS.wob=.8; waxS.wobT=0;
-  waxS.ripples.push({x:chip.cx*.6,y:chip.cy*.6,r:.13,life:1});
-  waxS.coreTarget=1;
-}
-
-/* 반토막: 타격점을 지나 공을 가로지르는 굵은 균열선.
-   양 끝은 공 테두리에 닿고, 선은 정확히 타격점을 지난다. */
-function addSplit(nx,ny){
-  var d0=Math.sqrt(nx*nx+ny*ny)||1;
-  var ang=Math.random()*TAU, dx=Math.cos(ang), dy=Math.sin(ang);
-  var RR=.995, t1=0, t2=0, p=0, q=0, sq=0;
-  for(var tryN=0;tryN<6;tryN++){
-    p=nx*dx+ny*dy; q=nx*nx+ny*ny-RR*RR;
-    sq=Math.sqrt(Math.max(0,p*p-q));
-    t1=-p-sq; t2=-p+sq;
-    if(t2-t1>=.55) break;
-    /* 거의 접선이면 방향을 다시 뽑고, 마지막에는 중심을 지나는 방향으로 */
-    if(tryN===5){ dx=nx/d0; dy=ny/d0; }
-    else { ang=Math.random()*TAU; dx=Math.cos(ang); dy=Math.sin(ang); }
+function peelChunk(c, nx, ny, last){
+  var st=waxS;
+  if(!c || c.peeled) return;
+  c.peeled=true;
+  if(!last){
+    st.polys.push({cx:c.cx, cy:c.cy, r:1, verts:c.verts, big:true});
+    if(st.polys.length>10) st.polys.shift();
   }
-  var N=14, arr=[], lat=0;
-  for(var i=0;i<=N;i++){
-    var t=t1+(t2-t1)*(i/N);
-    /* 타격점(t=0)에서는 흔들리지 않고 멀어질수록 크게 톱니처럼 흔들린다.
-       옆 점과의 어긋남을 진행 간격보다 작게 묶어 선이 제자리로 접히지 않게 한다 */
-    var away=Math.min(1,Math.abs(t)/.20);
-    var step=(t2-t1)/N;
-    var j=(Math.random()-.5)*step*.62;
-    if(Math.random()<.26) j+=(Math.random()<.5?-1:1)*step*.55;
-    lat=clamp(lat+j, -.075, .075)*.86;
-    var off=lat*away;
-    var x=nx+dx*t-dy*off, y=ny+dy*t+dx*off;
-    var dd=Math.sqrt(x*x+y*y);
-    if(dd>.998){ x*=.998/dd; y*=.998/dd; }
-    arr.push({t:t, x:x, y:y});
+  st.seams[c.seamA].pop=1;
+  st.seams[c.seamB].pop=1;
+  st.coreTarget=1;
+  /* 파단선을 따라 조각의 살점이 톡톡 튀어 나간다 */
+  var A=st.seams[c.seamA].pts, B=st.seams[c.seamB].pts;
+  for(var i=0;i<(last?4:5);i++){
+    var src=(i%2)?B:A;
+    var p=src[Math.min(src.length-1, 2+((Math.random()*(src.length-2))|0))];
+    spawnShards(2, .85+Math.random()*.45, p[0]*.94, p[1]*.94);
   }
-  /* 정확히 타격점을 지나는 점을 끼워 넣는다 */
-  arr.push({t:0, x:nx, y:ny});
-  arr.sort(function(a,b){ return a.t-b.t; });
-  var pts=[];
-  for(var j2=0;j2<arr.length;j2++) pts.push([arr[j2].x, arr[j2].y]);
-  waxS.split={pts:pts, nx:-dy, ny:dx, pop:1};
+  st.ballV+=1.1; st.wob=Math.max(st.wob,.85); st.wobT=0;
+  st.ripples.push({x:c.cx*.62,y:c.cy*.62,r:.14,life:1});
 }
 
-function traceSplit(g, sp, r){
-  var pts=sp.pts;
-  g.beginPath();
-  g.moveTo(pts[0][0]*r, pts[0][1]*r);
-  for(var i=1;i<pts.length;i++) g.lineTo(pts[i][0]*r, pts[i][1]*r);
-}
-
-/* 반토막 파단선: 갈라진 골을 사이에 두고 밝게 부러진 왁스 단면이 마주 본다 */
-function drawSplitSeam(g, sp, r, cx, cy, F){
-  g.save();
-  g.translate(cx,cy);
-  g.beginPath(); g.arc(0,0,r,0,TAU); g.clip();
+/* 파단선 그리기: 벗겨진 조각과 남은 껍질 사이의 부러진 단면.
+   남은 껍질의 단면이 빛나고, 그 골에서 벗겨진 쪽(말랑이 속)으로 깊은 그늘이 떨어진다.
+   side는 남은 껍질 쪽을 향하는 법선 부호다. */
+function drawSeam(g, sm, r, F, side, pop){
+  var pts=sm.pts;
+  var nx=sm.nx*side, ny=sm.ny*side;
+  var pw=1+(pop||0)*.40;
   g.lineJoin='round'; g.lineCap='round';
-  var pop=1+(sp.pop||0)*.35;
   function path(off){
-    var pts=sp.pts, ox=sp.nx*(off||0), oy=sp.ny*(off||0);
+    var ox=sm.nx*(off||0), oy=sm.ny*(off||0);
     g.beginPath();
     g.moveTo(pts[0][0]*r+ox, pts[0][1]*r+oy);
     for(var i=1;i<pts.length;i++) g.lineTo(pts[i][0]*r+ox, pts[i][1]*r+oy);
   }
   function line(w,col,off,blur,shade,ox,oy){
     path(off);
-    g.lineWidth=Math.max(1.2,w*pop); g.strokeStyle=col;
+    g.lineWidth=Math.max(1.1,w*pw); g.strokeStyle=col;
     g.shadowColor=shade||'transparent'; g.shadowBlur=blur||0;
     g.shadowOffsetX=ox||0; g.shadowOffsetY=oy||0;
     g.stroke();
   }
-  /* 빛은 왼쪽 위에서 온다: 밝은 부러진 면은 빛을 받는 쪽 단면에만 붙는다 */
-  var lit=(sp.nx*-0.55 + sp.ny*-0.835) >= 0 ? 1 : -1;
-  /* 1. 파단선 한쪽에 떨어지는 넓은 그늘 — 반대쪽 조각이 들려 올라간 것처럼 보인다 */
-  line(Math.max(6,r*.070),'rgba(20,7,2,.26)', 0, r*.055, 'rgba(12,4,1,.55)', -lit*sp.nx*r*.026, -lit*sp.ny*r*.026);
-  /* 2. 빛을 받는 쪽의 부러진 왁스 단면 */
-  line(Math.max(3,r*.044), hsl(F.h,Math.min(80,F.s*.5),91,.97), lit*r*.015, 0);
-  /* 3. 반대쪽 단면은 그늘 속 — 어둡고 탁한 왁스 톤 */
-  line(Math.max(2,r*.026), hsl(F.h,Math.min(70,F.s*.9),44,.9), -lit*r*.020, 0);
-  /* 4. 갈라진 골 — 두 조각 사이의 검은 틈이 가장 깊다 */
-  line(Math.max(2.2,r*.028),'rgba(12,4,2,.96)', 0, r*.018, 'rgba(8,2,0,.55)');
-  g.restore();
+  /* 1. 벗겨진 쪽(말랑이 속)으로 길게 떨어지는 부드러운 그늘 — 남은 껍질이 한 겹 위에 놓인 것처럼 */
+  line(Math.max(6,r*.062),'rgba(20,7,2,.17)', -side*r*.016, r*.055, 'rgba(12,4,1,.36)', -nx*r*.026, -ny*r*.026);
+  /* 2. 남은 껍질의 부러진 왁스 단면 — 왁스빛이 도는 밝은 띠 */
+  line(Math.max(3.5,r*.046), hsl(F.h,Math.min(100,F.s*.55),Math.min(96,F.l+34),.96), side*r*.012, 0);
+  /* 3. 단면 밑동의 그늘 — 들려 올라간 껍질의 아래턱 */
+  line(Math.max(2,r*.018), hsl(F.h,Math.min(80,F.s*.85),Math.max(26,F.l-14),.78), -side*r*.020, 0);
+  /* 4. 갈라진 골 — 조각이 떨어져 나간 검은 틈 */
+  line(Math.max(1.6,r*.016),'rgba(14,5,2,.88)', 0, r*.010, 'rgba(8,2,0,.45)');
 }
 
 /* 타격: 누른 그 순간 한 번에 부서진다.
    한 번 누르면 균열 한 번 · 소리 한 번 · 진동 한 번. 손을 뗀 뒤 두 번째 파열은 없다. */
 function fractureAt(nx,ny){
-  var d=Math.sqrt(nx*nx+ny*ny);
-  var br=.185+Math.random()*.075;
-  if(d>.70) br*=Math.max(.5,(.975-d)/.275);
-  var near=nearHole(nx,ny);
   var first=(waxS.taps===0);
   waxS.taps++;
   var last=(waxS.taps>=PIPN);
-  /* 이번 타격에서 곧바로 떨어져 나가는 조각 — 기다렸다 터지는 두 번째 파열은 없다 */
-  detachChip(makeBlob(nx,ny, br*(first?1.12:1)), first?11:7);
+  /* 이번 타격에서 곧바로 떨어져 나가는 조각 — 굵은 파단선과 함께 조각이 통째로 벗겨진다.
+     늦게 터지는 두 번째 파열은 없다. */
+  var chunk=chunkAt(nx,ny);
+  if(chunk) peelChunk(chunk, nx, ny, last);
   /* 매번 다른 모양의 균열 문양 */
-  addCrackWeb(nx,ny, near<.30?(3+((Math.random()*2)|0)):(4+((Math.random()*4)|0)));
+  addCrackWeb(nx,ny, 4+((Math.random()*4)|0));
   if(Math.random()<.55) addCrackWeb(nx,ny, 2+((Math.random()*3)|0));
-  /* 첫 타격: 타격점을 지나 공을 반으로 가르는 굵은 균열 */
-  if(first){
-    addSplit(nx,ny);
-  }else if(waxS.split){
-    /* 타격마다 파단선이 다시 벌어지며 톡 튄다 */
-    waxS.split.pop=1;
-  }
   waxS.lastTap={x:nx, y:ny};
   waxS.progress=Math.min(1,waxS.taps/PIPN);
   waxS.pressAmt=1;
@@ -2509,7 +2558,7 @@ function fractureAt(nx,ny){
   waxS.coreTarget=1;
   paintPips();
   if(last){
-    shatterAll();            /* 7번째: 남은 껍질이 통째로 벗겨지며 마지막 파열 한 번 */
+    shatterAll();            /* 7번째: 남은 마지막 조각까지 벗겨지며 마지막 파열 한 번 */
   }else{
     A.crack(1.6+waxS.taps*.3);
     buzz([38,14,26]);
@@ -2570,12 +2619,9 @@ cv.addEventListener('pointerdown', function(e){
   var nx=(p.x-W/2)/R, ny=(p.y-H/2)/R;
   var d=Math.sqrt(nx*nx+ny*ny);
   if(d>1.06) return;
+  /* 껍질이 남아 있는 동안은 어디를 눌러도 누른 자리의 조각이 벗겨진다.
+     껍질이 다 벗겨진 뒤에만 말랑이 속을 누를 수 있다. */
   var onCore=waxS.broken;
-  if(!onCore){
-    for(var i=0;i<waxS.polys.length;i++){
-      if(inPoly(nx,ny,waxS.polys[i])){ onCore=true; break; }
-    }
-  }
   if(!onCore){
     fractureAt(nx,ny);
     scratchPointer=e.pointerId;
@@ -2597,16 +2643,10 @@ cv.addEventListener('pointermove', function(e){
     var nx2=(pp.x-W/2)/R2, ny2=(pp.y-H/2)/R2;
     var nowS=performance.now();
     var moved=Math.sqrt((nx2-scratchX)*(nx2-scratchX)+(ny2-scratchY)*(ny2-scratchY));
-    if(moved>0.14 && nowS-scratchT>60){
+    if(moved>0.17 && nowS-scratchT>140){
       if(nx2*nx2+ny2*ny2<1.08){
         scratchX=nx2; scratchY=ny2; scratchT=nowS;
-        var already=waxS.broken;
-        if(!already){
-          for(var hi=0;hi<waxS.polys.length;hi++){
-            if(inPoly(nx2,ny2,waxS.polys[hi])){ already=true; break; }
-          }
-        }
-        if(!already) fractureAt(nx2,ny2);
+        if(!waxS.broken) fractureAt(nx2,ny2);
       }
     }
   }
@@ -2660,7 +2700,8 @@ function recoil(){
   waxS.ripples=[];
   waxS.shards=[];
   waxS.polys=[];
-  waxS.split=null;
+  waxS.seams=[]; waxS.chunks=[];
+  buildChunks();
   waxS.taps=0;
   waxS.progress=0;
   waxS.lastTap=null;
@@ -2687,7 +2728,7 @@ function busy(){
   if(Math.abs(st.tilt)>.001||Math.abs(st.vtilt)>.001) return true;
   if(st.pressAmt>.004) return true;
   if(st.wob>.01) return true;
-  if(st.split && st.split.pop>.002) return true;
+  if(st.seams && st.seams.some(function(s){ return s.pop>.002; })) return true;
   if(Math.abs(st.ballSq)>.0015||Math.abs(st.ballV)>.0015) return true;
   return false;
 }
@@ -2722,10 +2763,15 @@ function step(dt){
     if(rp.life<=0) st.ripples.splice(r,1);
   }
 
-  /* 반토막 파단선이 타격마다 톡 튀는 반동 */
-  if(st.split && st.split.pop>0){
-    st.split.pop*=Math.pow(.02,dt);
-    if(st.split.pop<.002) st.split.pop=0;
+  /* 파단선이 타격마다 톡 튀는 반동 */
+  if(st.seams){
+    for(var sm=0;sm<st.seams.length;sm++){
+      var se=st.seams[sm];
+      if(se.pop>0){
+        se.pop*=Math.pow(.02,dt);
+        if(se.pop<.002) se.pop=0;
+      }
+    }
   }
 
   /* the soft core shows through the bites */
@@ -2796,7 +2842,7 @@ function draw(){
   ctx.beginPath(); ctx.arc(0,0,R*.95,0,TAU); ctx.fillStyle=sg; ctx.fill();
   ctx.restore();
 
-  if(waxS.coreA>.003) drawCore(cx,cy,R*.928);
+  if(waxS.coreA>.003) drawCore(cx,cy,R*.975);
   /* 탭 충격: 공 전체가 납작해졌다 탄성으로 돌아온다 */
   if(Math.abs(waxS.ballSq)>.001){
     ctx.save();
@@ -2876,26 +2922,10 @@ function drawShell(cx,cy,R){
   sc.globalCompositeOperation='source-over';
   sc.restore();
 
-  /* 반토막: 껍질을 가로지르는 굵은 파단선을 새기고, 누른 지점의 왁스를 그 자리에서 떼어 낸다 */
-  var sp=st.split;
-  var splitOn=!!(sp && sp.pts && sp.pts.length>2);
+  /* 남은 껍질 조각들을 캔버스에 얹는다 (구멍은 이미 뚫려 있다) */
   ctx.save();
   ctx.globalAlpha=fade;
   ctx.drawImage(shellCv,cx-shellSz/2,cy-shellSz/2,shellSz,shellSz);
-  if(splitOn) drawSplitSeam(ctx, sp, r, cx, cy, F);
-  /* 갈라진 반쪽 면의 미세한 명암 차 — 두 조각이 따로 놓인 것처럼 보인다 */
-  if(splitOn){
-    ctx.save();
-    ctx.translate(cx,cy);
-    ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
-    ctx.rotate(Math.atan2(sp.ny, sp.nx));
-    var hg=ctx.createLinearGradient(0,0,r*.55,0);
-    hg.addColorStop(0,'rgba(28,12,4,.10)');
-    hg.addColorStop(.45,'rgba(28,12,4,.04)');
-    hg.addColorStop(1,'rgba(28,12,4,0)');
-    ctx.fillStyle=hg; ctx.fillRect(0,-r,r,r*2);
-    ctx.restore();
-  }
   ctx.restore();
 
   /* the wall you see down inside each bite: 두꺼운 껍질 단면 + 안쪽 그늘 */
@@ -2910,8 +2940,9 @@ function drawShell(cx,cy,R){
     ctx.clip();
     /* 1. 껍질 단면(잘린 왁스 두께) — 밝은 띠 */
     ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1,r*.012));
-    ctx.strokeStyle=hsl(F.h,Math.min(100,F.s+14),Math.min(99,F.l+30),1);
-    ctx.lineWidth=Math.max(3,r*.026);
+    ctx.strokeStyle=pl.big? hsl(F.h,Math.min(100,F.s*.8),Math.min(97,F.l+24),1)
+                          : hsl(F.h,Math.min(100,F.s+14),Math.min(99,F.l+30),1);
+    ctx.lineWidth=Math.max(3, r*(pl.big?.030:.026));
     ctx.stroke();
     /* 2. 구멍 안쪽으로 떨어지는 그늘 (위·왼쪽 crescent) */
     ctx.save();
@@ -2923,6 +2954,7 @@ function drawShell(cx,cy,R){
     ctx.stroke();
     ctx.restore();
     /* 3. 구멍 안쪽 벽의 방향성 그늘 (위·왼쪽이 깊고 아래는 밝다) */
+    if(!pl.big){
     var hx=pl.cx*r, hy=pl.cy*r, hr=Math.max(1,pl.r*r*1.25);
     var wg=ctx.createRadialGradient(hx-hr*.22,hy-hr*.26,hr*.18,hx,hy,hr*1.18);
     wg.addColorStop(0,'rgba(24,10,4,0)');
@@ -2938,13 +2970,67 @@ function drawShell(cx,cy,R){
     jg.addColorStop(.68,'rgba(0,0,0,.04)');
     jg.addColorStop(1,'rgba(0,0,0,.34)');
     ctx.fillStyle=jg; ctx.fillRect(-r,-r,r*2,r*2);
+    }
     /* 아래쪽 벽에 맺힌 빛 */
-    ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1.6,r*.02));
-    ctx.strokeStyle='rgba(255,255,255,.26)';
-    ctx.lineWidth=Math.max(1.2,r*.013);
-    ctx.stroke();
+    if(!pl.big){
+      ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1.6,r*.02));
+      ctx.strokeStyle='rgba(255,255,255,.26)';
+      ctx.lineWidth=Math.max(1.2,r*.013);
+      ctx.stroke();
+    }
     ctx.restore();
   }
+
+  /* 벗겨진 자리로 드러난 말랑이 공의 광택 — 구멍 전체를 하나의 클립으로 묶어 한 번에 칠한다.
+     빛은 왼쪽 위에서 오므로, 어느 조각이 벗겨져도 속은 같은 방식으로 빛난다. */
+  if(st.polys.length){
+    ctx.save();
+    ctx.beginPath();
+    for(var hp=0;hp<st.polys.length;hp++) polyPathAdd(ctx,st.polys[hp],r);
+    ctx.clip();
+    ctx.beginPath(); ctx.arc(0,0,r*.918,0,TAU); ctx.clip();
+    /* 껍질 아래 말랑이 공은 하나의 둥근 공이다 — 구멍들이 어디에 뚫려 있든
+       같은 공의 곡면을 따라 빛과 그늘이 이어진다 (빛은 왼쪽 위) */
+    var cg=ctx.createRadialGradient(-r*.30,-r*.40,r*.03,-r*.16,-r*.22,r*1.34);
+    cg.addColorStop(0,'rgba(255,255,255,.30)');
+    cg.addColorStop(.18,'rgba(255,255,255,.22)');
+    cg.addColorStop(.40,'rgba(255,255,255,.12)');
+    cg.addColorStop(.60,'rgba(255,255,255,.03)');
+    cg.addColorStop(.78,'rgba(22,5,13,.10)');
+    cg.addColorStop(.92,'rgba(18,3,10,.22)');
+    cg.addColorStop(1,'rgba(14,2,8,.32)');
+    ctx.fillStyle=cg; ctx.fillRect(-r,-r,r*2,r*2);
+    /* 젖은 말랑이의 또렷한 스펙큘러 — 구멍이 그 자리를 드러냈을 때만 보인다 */
+    ctx.save();
+    ctx.translate(-r*.34,-r*.46);
+    ctx.rotate(-.55);
+    ctx.scale(1.55,.62);
+    var sg=ctx.createRadialGradient(0,0,0,0,0,r*.26);
+    sg.addColorStop(0,'rgba(255,255,255,.34)');
+    sg.addColorStop(.40,'rgba(255,255,255,.12)');
+    sg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=sg;
+    ctx.beginPath(); ctx.arc(0,0,r*.26,0,TAU); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  /* 파단선: 벗겨진 조각과 남은 껍질의 경계마다 굵고 톱니 같은 균열을 새긴다.
+     남은 껍질 쪽에 부러진 단면이 빛나고, 벗겨진 쪽(말랑이 속)으로 그늘이 떨어진다. */
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
+  var NC=st.chunks?st.chunks.length:0;
+  if(NC && st.seams){
+    for(var q=0;q<st.seams.length;q++){
+      var sm=st.seams[q];
+      var Lc=st.chunks[(q+NC-1)%NC], Rc=st.chunks[q%NC];
+      if(Lc.peeled===Rc.peeled) continue;
+      var rem=Lc.peeled?Rc:Lc;
+      var sgn=(sm.nx*Math.cos(rem.ang)+sm.ny*Math.sin(rem.ang))>=0?1:-1;
+      drawSeam(ctx, sm, r, F, sgn, sm.pop);
+    }
+  }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -3002,10 +3088,10 @@ function paintCore(ctx,r,F){
   var g=ctx.createRadialGradient(-r*.36,-r*.42,r*.02,0,0,r*1.03);
   g.addColorStop(0,hsl(F.h,F.s*.85,Math.min(96,F.l+17)));
   g.addColorStop(.12,hsl(F.h,F.s,Math.min(93,F.l+9)));
-  g.addColorStop(.35,hsl(F.h,F.s,Math.min(88,F.l+1)));
-  g.addColorStop(.60,hsl(F.h,F.s,Math.max(32,F.l-10)));
-  g.addColorStop(.80,hsl(F.h,F.s*.95,Math.max(26,F.l-20)));
-  g.addColorStop(1,hsl(F.h,F.s*.8,Math.max(18,F.l-33)));
+  g.addColorStop(.35,hsl(F.h,F.s,Math.min(90,F.l+5)));
+  g.addColorStop(.60,hsl(F.h,F.s,Math.max(36,F.l+1)));
+  g.addColorStop(.82,hsl(F.h,F.s*.95,Math.max(30,F.l-8)));
+  g.addColorStop(1,hsl(F.h,F.s*.85,Math.max(24,F.l-19)));
   ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.fillStyle=g; ctx.fill();
 
   ctx.save();
@@ -3040,8 +3126,8 @@ function paintCore(ctx,r,F){
   var oc=ctx.createRadialGradient(0,0,r*.52,0,0,r);
   oc.addColorStop(0,'rgba(60,20,36,0)');
   oc.addColorStop(.66,'rgba(60,20,36,.05)');
-  oc.addColorStop(.88,'rgba(54,16,32,.26)');
-  oc.addColorStop(1,'rgba(36,8,20,.55)');
+  oc.addColorStop(.88,'rgba(54,16,32,.18)');
+  oc.addColorStop(1,'rgba(36,8,20,.40)');
   ctx.fillStyle=oc; ctx.fillRect(-r,-r,r*2,r*2);
 
   var fs=ctx.createLinearGradient(-r*.55,-r*.65,r*.75,r*.85);
@@ -3105,9 +3191,12 @@ function drawCore(cx,cy,r){
   ctx.fillStyle=ag; ctx.beginPath(); ctx.arc(cx,cy,bloomR,0,TAU); ctx.fill();
 
   ctx.translate(cx,cy);
-  var wob=st.wob*Math.sin(st.wobT);
-  ctx.rotate(st.tilt+wob*.035);
-  ctx.scale(st.sx*(1+wob*.05), st.sy*(1-wob*.05));
+  /* 껍질이 아직 남아 있으면 단단한 껍질 안의 말랑이는 꿈쩍도 하지 않는다.
+     일곱 번째 타격으로 껍질이 완전히 벗겨진 뒤에만 출렁이고 눌린다. */
+  var live=st.broken?1:0;
+  var wob=st.wob*live*Math.sin(st.wobT);
+  ctx.rotate((st.broken?st.tilt:0)+wob*.035);
+  ctx.scale(1+(st.sx-1)*live+(wob*.05), 1+(st.sy-1)*live-(wob*.05));
   ctx.translate(wob*r*.035,0);
 
   var spr=coreSprite(r,F);
@@ -3126,8 +3215,8 @@ function drawCore(cx,cy,r){
   ctx.beginPath(); ctx.arc(0,0,r*.30,0,TAU); ctx.fillStyle=jg; ctx.fill();
   ctx.restore();
 
-  /* creases while squeezed */
-  var sq=Math.max(0,1-st.sy);
+  /* creases while squeezed — 껍질이 벗겨진 뒤에만 생긴다 */
+  var sq=st.broken?Math.max(0,1-st.sy):0;
   if(sq>.025){
     var k=Math.min(.22,sq*.8);
     ctx.lineCap='round';
@@ -3470,6 +3559,7 @@ window.addEventListener('contextmenu', function(e){
 
 setHex(hexColor, false);
 setPattern(pattern, false);
+buildChunks();
 fitPad(); fitPop(); fitCanvas(); fitFid(); syncThumb(); paintPips(); applyFlavor(flavorIdx,false);
 requestAnimationFrame(ledFrame);
 setTimeout(function(){ fitPad(); fitPop(); fitCanvas(); fitFid(); syncThumb(); },120);
@@ -3491,7 +3581,10 @@ window.__fidget={
       crackLines:waxS.cracks.reduce(function(n,c){ return n+c.lines.length; },0),
       shards:waxS.shards.length,
       taps:waxS.taps, peelCount:waxS.polys.length,
-      split:waxS.split?{pts:waxS.split.pts.length, pop:+(waxS.split.pop||0).toFixed(3)}:null,
+      split:null,
+      chunksLeft:(waxS.chunks||[]).filter(function(c){ return !c.peeled; }).length,
+      seamsPop:(waxS.seams||[]).map(function(s){ return +(s.pop||0).toFixed(2); }),
+      peeledArea:+(waxS.chunks||[]).reduce(function(a,c){ return a+(c.peeled?c.area:0); },0).toFixed(3),
       ballSq:waxS.ballSq, wob:waxS.wob, sx:waxS.sx, sy:waxS.sy,
       coreA:waxS.coreA, recoating:waxS.recoating, audio:!!A.ctx, audioState:A.ctx?A.ctx.state:'none',
       padSide:padSide, fidSide:fidSidePx, fidOn:fidOn, dialAng:+dialAng.toFixed(1), slVal:slVal, stkX:+stk.x.toFixed(1), stkY:+stk.y.toFixed(1),
