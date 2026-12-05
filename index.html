@@ -2486,7 +2486,7 @@ function peelChunk(c, nx, ny, last){
   if(!c || c.peeled) return;
   c.peeled=true;
   if(!last){
-    st.polys.push({cx:c.cx, cy:c.cy, r:1, verts:c.verts, big:true});
+    st.polys.push({cx:c.cx, cy:c.cy, r:1, verts:c.verts, big:true, area:c.area});
     if(st.polys.length>10) st.polys.shift();
   }
   st.seams[c.seamA].pop=1;
@@ -2504,34 +2504,39 @@ function peelChunk(c, nx, ny, last){
 }
 
 /* 파단선 그리기: 벗겨진 조각과 남은 껍질 사이의 부러진 단면.
-   남은 껍질의 단면이 빛나고, 그 골에서 벗겨진 쪽(말랑이 속)으로 깊은 그늘이 떨어진다.
-   side는 남은 껍질 쪽을 향하는 법선 부호다. */
-function drawSeam(g, sm, r, F, side, pop){
-  var pts=sm.pts;
-  var nx=sm.nx*side, ny=sm.ny*side;
-  var pw=1+(pop||0)*.40;
-  g.lineJoin='round'; g.lineCap='round';
-  function path(off){
-    var ox=sm.nx*(off||0), oy=sm.ny*(off||0);
-    g.beginPath();
+   남은 껍질의 단면이 빛나고, 그 골에서 벗겨진 쪽(말랑이 속)으로 그늘이 번진다.
+   seam 은 {pts, nx, ny, side, pop} — side는 남은 껍질 쪽을 향하는 법선 부호다.
+   여러 파단선을 한 패스에 모아 긋는다 (긴 톱니선을 하나씩 긋던 비용을 크게 줄인다). */
+function seamPath(g, list, r, offK, popK){
+  g.beginPath();
+  for(var i=0;i<list.length;i++){
+    var sm=list[i], pts=sm.pts, off=(offK+(popK||0)*sm.pop)*sm.side;
+    var ox=sm.nx*off*r, oy=sm.ny*off*r;
     g.moveTo(pts[0][0]*r+ox, pts[0][1]*r+oy);
-    for(var i=1;i<pts.length;i++) g.lineTo(pts[i][0]*r+ox, pts[i][1]*r+oy);
+    for(var k=1;k<pts.length;k++) g.lineTo(pts[k][0]*r+ox, pts[k][1]*r+oy);
   }
-  function line(w,col,off,blur,shade,ox,oy){
-    path(off);
-    g.lineWidth=Math.max(1.1,w*pw); g.strokeStyle=col;
-    g.shadowColor=shade||'transparent'; g.shadowBlur=blur||0;
-    g.shadowOffsetX=ox||0; g.shadowOffsetY=oy||0;
-    g.stroke();
+}
+function drawSeams(g, hot, cold, r, F){
+  var groups=hot.length?[[hot,1],[cold,0]]:[[cold,0]];
+  for(var gi=0;gi<groups.length;gi++){
+    var list=groups[gi][0], pop=groups[gi][1];
+    if(!list.length) continue;
+    var pw=1+(pop?.06:0);
+    function stroke(w,col,offK){
+      seamPath(g,list,r,offK,.012);
+      g.lineWidth=Math.max(1.1,w*pw); g.strokeStyle=col;
+      g.stroke();
+    }
+    g.lineJoin='round'; g.lineCap='round';
+    /* 1. 벗겨진 쪽(말랑이 속)으로 부드럽게 번지는 그늘 */
+    stroke(Math.max(12,r*.120),'rgba(18,6,2,.055)', -.018);
+    stroke(Math.max(10,r*.086),'rgba(18,6,2,.055)', -.012);
+    stroke(Math.max(6,r*.055),'rgba(18,6,2,.070)',  -.008);
+    /* 2. 남은 껍질의 부러진 왁스 단면 — 왁스빛이 도는 밝은 띠 */
+    stroke(Math.max(3.5,r*.046), hsl(F.h,Math.min(100,F.s*.55),Math.min(96,F.l+34),.96), .012);
+    /* 3. 갈라진 골 — 조각이 떨어져 나간 틈 */
+    stroke(Math.max(1.2,r*.008), hsl(F.h,60,12,.70), 0);
   }
-  /* 1. 벗겨진 쪽(말랑이 속)으로 길게 떨어지는 부드러운 그늘 — 남은 껍질이 한 겹 위에 놓인 것처럼 */
-  line(Math.max(6,r*.062),'rgba(20,7,2,.17)', -side*r*.016, r*.055, 'rgba(12,4,1,.36)', -nx*r*.026, -ny*r*.026);
-  /* 2. 남은 껍질의 부러진 왁스 단면 — 왁스빛이 도는 밝은 띠 */
-  line(Math.max(3.5,r*.046), hsl(F.h,Math.min(100,F.s*.55),Math.min(96,F.l+34),.96), side*r*.012, 0);
-  /* 3. 단면 밑동의 그늘 — 들려 올라간 껍질의 아래턱 */
-  line(Math.max(2,r*.018), hsl(F.h,Math.min(80,F.s*.85),Math.max(26,F.l-14),.78), -side*r*.020, 0);
-  /* 4. 갈라진 골 — 조각이 떨어져 나간 검은 틈 */
-  line(Math.max(1.6,r*.016),'rgba(14,5,2,.88)', 0, r*.010, 'rgba(8,2,0,.45)');
 }
 
 /* 타격: 누른 그 순간 한 번에 부서진다.
@@ -2903,9 +2908,9 @@ function drawShell(cx,cy,R){
     /* 바깥 크리스프한 흰 균열 테 — 좌상단이 밝고 우하단은 옅게 */
     var gx=poly.cx*r, gy=poly.cy*r, gGr=poly.r*r*1.3;
     var rimg=sc.createLinearGradient(gx-gGr,gy-gGr,gx+gGr,gy+gGr);
-    rimg.addColorStop(0,'rgba(255,255,255,.98)');
-    rimg.addColorStop(.5,'rgba(255,255,255,.72)');
-    rimg.addColorStop(1,'rgba(255,255,255,.30)');
+    rimg.addColorStop(0,'rgba(255,255,255,'+(poly.big?.60:.98)+')');
+    rimg.addColorStop(.5,'rgba(255,255,255,'+(poly.big?.42:.72)+')');
+    rimg.addColorStop(1,'rgba(255,255,255,'+(poly.big?.20:.30)+')');
     sc.beginPath(); polyPath(sc,poly,r,0);
     sc.strokeStyle=rimg;
     sc.lineWidth=Math.max(1.2,r*.012);
@@ -2944,13 +2949,15 @@ function drawShell(cx,cy,R){
                           : hsl(F.h,Math.min(100,F.s+14),Math.min(99,F.l+30),1);
     ctx.lineWidth=Math.max(3, r*(pl.big?.030:.026));
     ctx.stroke();
-    /* 2. 구멍 안쪽으로 떨어지는 그늘 (위·왼쪽 crescent) */
+    /* 2. 구멍 안쪽으로 떨어지는 그늘 (위·왼쪽 crescent)
+       큰 조각이 벗겨진 자리는 파단선의 부드러운 그늘이 그 역할을 하므로 얇게만 깐다 */
     ctx.save();
     ctx.translate(r*.018,r*.020);
     ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1.6,r*.02));
-    ctx.strokeStyle='rgba(16,6,2,.42)';
-    ctx.lineWidth=Math.max(5,r*.05);
-    ctx.shadowColor='rgba(16,6,2,.45)'; ctx.shadowBlur=Math.max(3,r*.025);
+    ctx.strokeStyle=pl.big?'rgba(16,6,2,.10)':'rgba(16,6,2,.42)';
+    ctx.lineWidth=Math.max(4, r*(pl.big?.028:.05));
+    ctx.shadowColor=pl.big?'rgba(16,6,2,.14)':'rgba(16,6,2,.45)';
+    ctx.shadowBlur=pl.big?0:Math.max(3, r*.025);
     ctx.stroke();
     ctx.restore();
     /* 3. 구멍 안쪽 벽의 방향성 그늘 (위·왼쪽이 깊고 아래는 밝다) */
@@ -2981,27 +2988,34 @@ function drawShell(cx,cy,R){
     ctx.restore();
   }
 
-  /* 벗겨진 자리로 드러난 말랑이 공의 광택 — 구멍 전체를 하나의 클립으로 묶어 한 번에 칠한다.
-     빛은 왼쪽 위에서 오므로, 어느 조각이 벗겨져도 속은 같은 방식으로 빛난다. */
+  /* 벗겨진 자리로 드러난 말랑이 — 구멍마다 속이 불룩 올라온 돔으로 보이게 칠한다.
+     가운데는 빛을 받아 밝고, 가장자리는 껍질 밑 그늘에 잠긴다. */
   if(st.polys.length){
-    ctx.save();
-    ctx.beginPath();
-    for(var hp=0;hp<st.polys.length;hp++) polyPathAdd(ctx,st.polys[hp],r);
-    ctx.clip();
-    ctx.beginPath(); ctx.arc(0,0,r*.918,0,TAU); ctx.clip();
-    /* 껍질 아래 말랑이 공은 하나의 둥근 공이다 — 구멍들이 어디에 뚫려 있든
-       같은 공의 곡면을 따라 빛과 그늘이 이어진다 (빛은 왼쪽 위) */
-    var cg=ctx.createRadialGradient(-r*.30,-r*.40,r*.03,-r*.16,-r*.22,r*1.34);
-    cg.addColorStop(0,'rgba(255,255,255,.30)');
-    cg.addColorStop(.18,'rgba(255,255,255,.22)');
-    cg.addColorStop(.40,'rgba(255,255,255,.12)');
-    cg.addColorStop(.60,'rgba(255,255,255,.03)');
-    cg.addColorStop(.78,'rgba(22,5,13,.10)');
-    cg.addColorStop(.92,'rgba(18,3,10,.22)');
-    cg.addColorStop(1,'rgba(14,2,8,.32)');
-    ctx.fillStyle=cg; ctx.fillRect(-r,-r,r*2,r*2);
+    var i2;
+    for(i2=0;i2<st.polys.length;i2++){
+      var p2=st.polys[i2];
+      var dr=Math.sqrt((p2.area||.35)/Math.PI)*r;
+      var hcx=p2.cx*r, hcy=p2.cy*r;
+      ctx.save();
+      ctx.beginPath(); polyPath(ctx,p2,r,0); ctx.clip();
+      if(dr>r*.02){
+        var dg=ctx.createRadialGradient(hcx-dr*.26,hcy-dr*.32,dr*.05,hcx,hcy,dr*1.04);
+        dg.addColorStop(0,'rgba(255,255,255,.26)');
+        dg.addColorStop(.34,'rgba(255,255,255,.13)');
+        dg.addColorStop(.64,'rgba(255,255,255,.03)');
+        dg.addColorStop(.86,'rgba(18,4,10,.12)');
+        dg.addColorStop(1,'rgba(14,3,8,.30)');
+        ctx.fillStyle=dg;
+        ctx.fillRect(hcx-dr*1.3, hcy-dr*1.3, dr*2.6, dr*2.6);
+      }
+      ctx.restore();
+    }
     /* 젖은 말랑이의 또렷한 스펙큘러 — 구멍이 그 자리를 드러냈을 때만 보인다 */
     ctx.save();
+    ctx.beginPath();
+    for(i2=0;i2<st.polys.length;i2++) polyPathAdd(ctx,st.polys[i2],r);
+    ctx.clip();
+    ctx.beginPath(); ctx.arc(0,0,r*.918,0,TAU); ctx.clip();
     ctx.translate(-r*.34,-r*.46);
     ctx.rotate(-.55);
     ctx.scale(1.55,.62);
@@ -3012,25 +3026,29 @@ function drawShell(cx,cy,R){
     ctx.fillStyle=sg;
     ctx.beginPath(); ctx.arc(0,0,r*.26,0,TAU); ctx.fill();
     ctx.restore();
-    ctx.restore();
   }
 
   /* 파단선: 벗겨진 조각과 남은 껍질의 경계마다 굵고 톱니 같은 균열을 새긴다.
      남은 껍질 쪽에 부러진 단면이 빛나고, 벗겨진 쪽(말랑이 속)으로 그늘이 떨어진다. */
-  ctx.save();
-  ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
   var NC=st.chunks?st.chunks.length:0;
   if(NC && st.seams){
+    var hot=[], cold=[];
     for(var q=0;q<st.seams.length;q++){
       var sm=st.seams[q];
       var Lc=st.chunks[(q+NC-1)%NC], Rc=st.chunks[q%NC];
       if(Lc.peeled===Rc.peeled) continue;
       var rem=Lc.peeled?Rc:Lc;
       var sgn=(sm.nx*Math.cos(rem.ang)+sm.ny*Math.sin(rem.ang))>=0?1:-1;
-      drawSeam(ctx, sm, r, F, sgn, sm.pop);
+      var entry={pts:sm.pts, nx:sm.nx, ny:sm.ny, side:sgn, pop:sm.pop||0};
+      (entry.pop>.15?hot:cold).push(entry);
+    }
+    if(hot.length+cold.length){
+      ctx.save();
+      ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
+      drawSeams(ctx, hot, cold, r, F);
+      ctx.restore();
     }
   }
-  ctx.restore();
   ctx.restore();
 }
 
