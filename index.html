@@ -2400,12 +2400,18 @@ function detachChip(chip, shards){
 /* 반토막: 타격점을 지나 공을 가로지르는 굵은 균열선.
    양 끝은 공 테두리에 닿고, 선은 정확히 타격점을 지난다. */
 function addSplit(nx,ny){
+  var d0=Math.sqrt(nx*nx+ny*ny)||1;
   var ang=Math.random()*TAU, dx=Math.cos(ang), dy=Math.sin(ang);
-  /* |P0 + d·t| = R 의 두 근 = 선이 공 테두리와 만나는 지점 */
-  var RR=.995, p=nx*dx+ny*dy, q=nx*nx+ny*ny-RR*RR;
-  var disc=Math.max(0,p*p-q), sq=Math.sqrt(disc);
-  var t1=-p-sq, t2=-p+sq;
-  if(t2-t1<.55) return addSplit(nx,ny);   /* 거의 접선이면 다시 뽑는다 */
+  var RR=.995, t1=0, t2=0, p=0, q=0, sq=0;
+  for(var tryN=0;tryN<6;tryN++){
+    p=nx*dx+ny*dy; q=nx*nx+ny*ny-RR*RR;
+    sq=Math.sqrt(Math.max(0,p*p-q));
+    t1=-p-sq; t2=-p+sq;
+    if(t2-t1>=.55) break;
+    /* 거의 접선이면 방향을 다시 뽑고, 마지막에는 중심을 지나는 방향으로 */
+    if(tryN===5){ dx=nx/d0; dy=ny/d0; }
+    else { ang=Math.random()*TAU; dx=Math.cos(ang); dy=Math.sin(ang); }
+  }
   var N=14, arr=[], lat=0;
   for(var i=0;i<=N;i++){
     var t=t1+(t2-t1)*(i/N);
