@@ -1083,21 +1083,21 @@ var A = {
     else if(switchId==='black') this.keyDownBlack(c,i);
     else this.keyDownBlue(c,i);
   },
-  /* 청축: bright contact "딱", crisp leaf "칵" — no muddy low end */
+  /* 청축: 클릭 재킷이 3.5–7.5kHz에서 '짹' 하고 튀는 청량한 딱딱 — 저역 없음 */
   keyDownBlue:function(c,i){
     var t=c.currentTime;
     var v=(i%7)/7;
     var j=1+(((i*29)%13)-6)*0.008;
-    /* 1. sharp contact transient, ~8ms */
-    this.burst({at:t, type:'highpass', freq:2350*j, q:.65, gain:.5, decay:.008, attack:.00035, rate:1.15});
-    /* 2. click-leaf resonance 3.4–4.6kHz: the "딱" */
-    this.burst({at:t+.0007, freq:(3680+v*520)*j, q:7.5, gain:.58, decay:.013, attack:.00035});
-    /* 3. tight housing snap near 1.1kHz: the "칵" edge, no rumble */
-    this.burst({at:t+.0021, freq:(1120+v*130)*j, q:3.4, gain:.33, decay:.018, attack:.0007});
-    /* 4. barely-there bottom-out body */
-    this.tone({at:t+.0026, f1:205*j, f2:135, glide:.026, gain:.1, decay:.028, attack:.0012, lp:1250});
-    /* 5. air sparkle off the leaf (연타 경량 모드에서는 생략) */
-    if(!this._lite) this.burst({at:t+.0046, freq:6300*j, q:9, gain:.13, decay:.006, attack:.0003});
+    /* 1. 접점이 닿는 순간의 아주 짧은 공기 터짐 */
+    this.burst({at:t, type:'highpass', freq:3400*j, q:.6, gain:.86, decay:.0060, attack:.00028, rate:1.2});
+    /* 2. 클릭 재킷이 톡 튀는 4.6–7.2kHz — '딱'의 본체 */
+    this.burst({at:t+.0005, freq:(5000+v*1900)*j, q:5.2, gain:1.35, decay:.0125, attack:.0003});
+    /* 3. 하우징 윗면이 받아 주는 3.4–4.2kHz 짧은 울림 */
+    this.burst({at:t+.0015, freq:(3450+v*700)*j, q:4.0, gain:.70, decay:.013, attack:.00045});
+    /* 4. 스템이 내려앉는 1.9kHz의 얇은 모서리 — 저역 없이 딱딱한 바닥 */
+    this.burst({at:t+.0022, freq:(1900+v*180)*j, q:2.4, gain:.44, decay:.011, attack:.00055});
+    /* 5. 재킷 틈으로 새는 7.5kHz 공기 (연타 경량 모드에서는 생략) */
+    if(!this._lite) this.burst({at:t+.0036, freq:7500*j, q:8.0, gain:.34, decay:.0048, attack:.00025});
   },
   /* 적축: smooth linear "스윽 / 톡" */
   keyDownRed:function(c,i){
@@ -1152,150 +1152,187 @@ var A = {
     this.burst({at:t+.0012, freq:3950*j, q:6.5, gain:.2, decay:.007, attack:.0003});
     this.burst({at:t+.0018, freq:1080*j, q:3, gain:.1, decay:.011, attack:.0005});
   },
-  /* ── wax shell: 마른 왁스가 '바삭' 부러지는 ASMR 크런치 ── */
+  /* ── wax shell: 마른 왁스가 '바삭' 부러지는 유리질 ASMR 크런치 (3.6–8.5kHz) ── */
   crack:function(power){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
     var p=clamp(power===undefined?1:power,.35,1.7);
-    /* 1. 12~25ms 안에 몰아치는 마른 파쇄 버스트들 (금속성 링 없이) */
-    var n=3+((Math.random()*3)|0);
+    /* 1. 3.6–6.0kHz 마른 파쇄 버스트가 몰아친다 */
+    var n=4+((Math.random()*4)|0);
     for(var k=0;k<n;k++){
-      var at=t+k*(.0028+Math.random()*.0045);
-      this.burst({at:at, type:'bandpass', freq:1200+Math.random()*1500, q:1.5+Math.random()*2.2,
-                  gain:(.48+Math.random()*.36)*p, decay:.0032+Math.random()*.0038, attack:.00035,
-                  rate:.85+Math.random()*.35});
-      /* 중고역의 쨍한 부러짐 — 아주 짧게 */
-      if(k%2===0) this.burst({at:at+.0007, type:'bandpass', freq:2500+Math.random()*1100,
-                  q:2.6+Math.random()*2.4, gain:(.24+Math.random()*.16)*p, decay:.0022+Math.random()*.002,
-                  attack:.00025});
+      var at=t+k*(.0022+Math.random()*.0038);
+      this.burst({at:at, type:'bandpass', freq:3600+Math.random()*2400, q:1.5+Math.random()*1.8,
+                  gain:(1.15+Math.random()*.80)*p, decay:.0024+Math.random()*.0030, attack:.00024,
+                  rate:.9+Math.random()*.4});
+      /* 2. 6.3–8.5kHz 유리 부스러기 — 아주 짧게 톡톡 */
+      if(k%2===0) this.burst({at:at+.0005, type:'bandpass', freq:6300+Math.random()*2200,
+                  q:2.6+Math.random()*2.4, gain:(.58+Math.random()*.40)*p, decay:.0018+Math.random()*.0016,
+                  attack:.0002});
     }
-    /* 2. 왁스 덩어리가 빠지는 두꺼운 저중역 */
-    this.tone({at:t+.0012, f1:196+Math.random()*54, f2:118, glide:.024,
-               gain:.50*p, decay:.034, attack:.0012, type:'sine', lp:820});
-    this.burst({at:t+.0022, type:'lowpass', freq:640+Math.random()*180, q:.85,
-                gain:.28*p, decay:.022, attack:.0016, rate:.6});
+    /* 3. 금 간 유리처럼 짧게 맺히는 5.6kHz 링 */
+    this.burst({at:t+.0008, type:'bandpass', freq:5600+Math.random()*900, q:9,
+                gain:.52*p, decay:.0075, attack:.00022});
+    /* 4. 왁스 판이 눌리는 얇은 몸통 — 900Hz 언저리의 짧은 톡 (둔탁한 저중역 없음) */
+    this.burst({at:t+.0012, type:'bandpass', freq:880+Math.random()*260, q:1.6,
+                gain:.34*p, decay:.0085, attack:.0006, rate:.85});
   },
-  /* 껍질이 통째로 벗겨질 때: 파삭파삭 이어지는 파쇄 + 파편 잔향 */
+  /* 껍질이 통째로 벗겨질 때: 파삭파삭 이어지는 고역 파쇄 + 유리 파편 잔향 */
   shatter:function(){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    /* 마른 파쇄가 연달아 이어지는 메인 크런치 */
-    for(var k=0;k<12;k++){
-      var at=t+k*.022+Math.random()*.012;
-      var p=1-k*.05;
-      this.burst({at:at, type:'bandpass', freq:1250+Math.random()*1700, q:1.4+Math.random()*2.4,
-                  gain:(.34+Math.random()*.30)*p, decay:.004+Math.random()*.007, attack:.0003,
-                  rate:.9+Math.random()*.35});
-      if(k%2===0) this.burst({at:at+.001, type:'bandpass', freq:2600+Math.random()*1200,
-                  q:3+Math.random()*3, gain:(.17+Math.random()*.16)*p, decay:.0024, attack:.00025});
+    /* 마른 파쇄가 연달아 이어지는 메인 크런치 (3.5–6.5kHz) */
+    for(var k=0;k<14;k++){
+      var at=t+k*.019+Math.random()*.011;
+      var p=1-k*.045;
+      this.burst({at:at, type:'bandpass', freq:3500+Math.random()*3000, q:1.4+Math.random()*2.0,
+                  gain:(.52+Math.random()*.44)*p, decay:.003+Math.random()*.006, attack:.00025,
+                  rate:.95+Math.random()*.4});
+      if(k%2===0) this.burst({at:at+.0006, type:'bandpass', freq:6200+Math.random()*2300,
+                  q:2.8+Math.random()*2.6, gain:(.30+Math.random()*.24)*p, decay:.0022, attack:.00022});
     }
-    /* 몸통 + 바닥에 흘러내리는 왁스 */
-    this.tone({at:t+.004, f1:230, f2:104, glide:.16, gain:.48, decay:.2, attack:.004, type:'sine', lp:760});
-    this.burst({at:t+.01, type:'lowpass', freq:720, q:.7, gain:.26, decay:.12, attack:.01, rate:.5});
-    /* 파편이 톡톡 튀는 잔향 (맑은 고음 대신 낮고 둔한 톡) */
-    for(var m=0;m<5;m++){
-      this.tone({at:t+.09+Math.random()*.28, f1:520+Math.random()*420, f2:340+Math.random()*200,
-                 glide:.02, gain:.08+Math.random()*.10, decay:.03+Math.random()*.04, attack:.001,
-                 type:'triangle', lp:2400});
+    /* 껍질 판이 통째로 떨어지는 얇은 몸통 — 420Hz, 짧고 가볍게 */
+    this.tone({at:t+.004, f1:420, f2:300, glide:.09, gain:.08, decay:.10, attack:.002, type:'triangle', lp:2600});
+    /* 파편이 톡톡 튀는 밝은 잔향 */
+    for(var m=0;m<6;m++){
+      this.burst({at:t+.07+Math.random()*.26, type:'bandpass', freq:4200+Math.random()*3400,
+                  q:6+Math.random()*6, gain:.09+Math.random()*.10, decay:.005+Math.random()*.006,
+                  attack:.0003});
     }
   },
-  /* 껍질이 벗겨진 말랑이 코어: 젖고 탄력 있는 '뿌우웅' (떨리는 저역) */
+  /* 껍질이 벗겨진 말랑이 코어: 젖고 탄력 있는 '뿌우웅' (떨리되 고역까지 열어 둔) */
   squish:function(s){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
     var k=(s===undefined?1:s);
-    /* 1. 눌리며 내려가며 떨리는 젤리 본체 */
-    this.tone({at:t, f1:204+Math.random()*46, f2:104, glide:.2, gain:.5*k, decay:.24,
-               attack:.008, type:'sine', lp:1100, lfo:13, lfod:16});
+    /* 1. 젤리 본체: 떨리며 내려가는 톤, 저역 통과를 3kHz로 열어 먹먹함 제거 */
+    this.tone({at:t, f1:330+Math.random()*60, f2:210, glide:.18, gain:.28*k, decay:.19,
+               attack:.006, type:'sine', lp:3000, lfo:15, lfod:20});
     /* 2. 탄력 있는 배음 (손을 떼면 튀어오르는 느낌) */
-    this.tone({at:t+.012, f1:330+Math.random()*60, f2:212, glide:.16, gain:.2*k, decay:.16,
-               attack:.008, type:'triangle', lp:1800, lfo:9, lfod:24});
-    /* 3. 젖은 공기가 빠지는 소리 */
-    this.burst({at:t+.004, type:'lowpass', freq:960+Math.random()*380, q:.9,
-                gain:.16*k, decay:.12, attack:.02, rate:.5});
-    /* 4. 끈적한 마무리 톡 */
-    this.burst({at:t+.02, type:'bandpass', freq:620+Math.random()*260, q:2,
-                gain:.12*k, decay:.03, attack:.002, rate:.75});
+    this.tone({at:t+.010, f1:760+Math.random()*100, f2:500, glide:.13, gain:.21*k, decay:.13,
+               attack:.006, type:'triangle', lp:4200, lfo:10, lfod:28});
+    /* 3. 젖은 표면이 쨘 하고 끊기는 4.2–5.6kHz 어택 */
+    this.burst({at:t, type:'bandpass', freq:4200+Math.random()*1400, q:2.2,
+                gain:.90*k, decay:.006, attack:.0004});
+    /* 4. 끈적한 마무리 톡 (2.6kHz) */
+    this.burst({at:t+.018, type:'bandpass', freq:2600+Math.random()*900, q:2.8,
+                gain:.34*k, decay:.014, attack:.0006, rate:.8});
   },
   /* 코어를 문지를 때: 같은 계열의 더 작고 젖은 소리 */
   knead:function(s){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
     var k=(s===undefined?.6:s);
-    this.tone({at:t, f1:186+Math.random()*40, f2:108, glide:.14, gain:.3*k, decay:.17,
-               attack:.01, lp:1000, lfo:11, lfod:13});
-    this.burst({at:t+.003, type:'lowpass', freq:900+Math.random()*300, q:.8,
-                gain:.09*k, decay:.1, attack:.016, rate:.55});
+    this.tone({at:t, f1:300+Math.random()*60, f2:196, glide:.13, gain:.22*k, decay:.14,
+               attack:.008, lp:3000, lfo:12, lfod:16});
+    this.burst({at:t, type:'bandpass', freq:3200+Math.random()*1500, q:1.9,
+                gain:.78*k, decay:.008, attack:.0005, rate:.9});
+    this.burst({at:t+.012, type:'bandpass', freq:2400+Math.random()*800, q:2.6,
+                gain:.22*k, decay:.016, attack:.001, rate:.8});
   },
   /* 다시 코팅: 스릅 하고 덮이는 소리 (고역 위주) */
   coat:function(){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    this.burst({at:t, type:'bandpass', freq:2400, q:.6, gain:.13, decay:.26, attack:.06, rate:1.1});
-    this.burst({at:t+.05, type:'lowpass', freq:1400, q:.5, gain:.08, decay:.2, attack:.05, rate:.6});
-    this.tone({at:t, f1:320, f2:640, glide:.2, gain:.06, decay:.22, attack:.03, type:'triangle'});
+    this.burst({at:t, type:'bandpass', freq:3800, q:.7, gain:.26, decay:.24, attack:.05, rate:1.1});
+    this.burst({at:t+.05, type:'bandpass', freq:2600, q:.7, gain:.16, decay:.18, attack:.04, rate:.65});
+    this.tone({at:t, f1:720, f2:1440, glide:.2, gain:.055, decay:.2, attack:.03, type:'triangle', lp:4600});
   },
-  /* 팝잇: 실리콘 돔이 안으로 꺼지는 '뽁!'
-     — 아주 짧고(30~45ms) 속이 빈 나무/고무 같은 피치 드롭. 금속성 고역 없음. */
+  /* 팝잇: 실리콘 돔이 꺼지는 '톡'.
+     앞면 = 높고 톡 튀는 밝은 팝 / 뒷면 = 한 음 낮고 단단하게 막힌 팝 — 둘 다 고역 어택만. */
   pop:function(side,i){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
     var j=1+(((i*13)%9)-4)*.008;
     var back=(side===1||side==='back');
-    /* 1. 돔 가장자리가 풀리며 빠지는 짧은 공기 (아주 낮게) */
-    this.burst({at:t, type:'bandpass', freq:(back?560:700)*j, q:1.05,
-                gain:back?.10:.13, decay:.010, attack:.0006, rate:.72});
-    /* 2. 핵심: 부드럽게 떨어지는 피치 드롭 — '뽁'의 몸통 */
-    this.tone({at:t, f1:(back?310:382)*j, f2:(back?95:124), glide:back?.034:.029,
-               gain:back?.62:.58, decay:back?.052:.040, attack:.0012,
-               type:'sine', lp:back?1450:1850});
-    /* 3. 중저역 배음: 나무처럼 둔탁한 울림 (얇지 않게) */
-    this.tone({at:t+.001, f1:(back?248:308)*j, f2:(back?86:112), glide:.031,
-               gain:back?.22:.20, decay:.036, attack:.0016, type:'triangle', lp:1150});
-    /* 4. 젖은 실리콘 멤브레인 썸 */
-    this.tone({at:t+.0035, f1:(back?132:166)*j, f2:(back?80:96), glide:.026,
-               gain:back?.24:.20, decay:.046, attack:.002, type:'sine', lp:600});
+    if(!back){
+      /* ── 앞면: 3.6kHz 하이패스 → 1.35kHz에서 640Hz로 빠르게 떨어지는 통통 튀는 팝 */
+      this.burst({at:t, type:'highpass', freq:3800*j, q:.62, gain:1.20, decay:.0050, attack:.00028, rate:1.3});
+      this.burst({at:t+.0004, freq:5800*j, q:4.6, gain:1.15, decay:.0085, attack:.00028});
+      this.tone({at:t+.0006, f1:1500*j, f2:700, glide:.011, gain:.50, decay:.024,
+                 attack:.0006, type:'sine', lp:6500});
+      this.burst({at:t+.0012, freq:2650*j, q:3.0, gain:.62, decay:.012, attack:.0004});
+      this.burst({at:t+.0034, type:'highpass', freq:6800*j, q:.6, gain:.26, decay:.0075, attack:.0004});
+    } else {
+      /* ── 뒷면: 2.6kHz 하이패스 → 880Hz에서 360Hz로 떨어지는 낮고 단단한 팝
+         + 1.5kHz 공동 울림이 조금 더 남는 '퍽' (피치·울림이 앞면과 확실히 다르다) */
+      this.burst({at:t, type:'highpass', freq:2600*j, q:.7, gain:.92, decay:.0060, attack:.00032, rate:1.15});
+      this.burst({at:t+.0005, freq:4100*j, q:4.2, gain:.70, decay:.010, attack:.0003});
+      this.tone({at:t+.0008, f1:960*j, f2:420, glide:.014, gain:.46, decay:.032,
+                 attack:.0008, type:'sine', lp:5200});
+      this.burst({at:t+.0022, freq:1500*j, q:4.5, gain:.60, decay:.020, attack:.0006});
+      this.burst({at:t+.0040, freq:3300*j, q:2.2, gain:.30, decay:.013, attack:.0005});
+    }
   },
   /* 뒤집기: 실리콘 판이 공기를 가르는 짧은 플러터 */
   flick:function(){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    this.burst({at:t, type:'bandpass', freq:760, q:.55, gain:.15, decay:.075, attack:.008, rate:1.5});
-    this.burst({at:t+.075, type:'bandpass', freq:1500, q:.8, gain:.11, decay:.055, attack:.008, rate:1.7});
-    this.tone({at:t+.02, f1:230, f2:150, glide:.14, gain:.05, decay:.16, attack:.02, type:'triangle', lp:1200});
+    this.burst({at:t, type:'bandpass', freq:2200, q:.6, gain:.30, decay:.070, attack:.008, rate:1.5});
+    this.burst({at:t+.070, type:'bandpass', freq:3400, q:.9, gain:.24, decay:.050, attack:.008, rate:1.7});
+    this.tone({at:t+.02, f1:520, f2:400, glide:.12, gain:.05, decay:.13, attack:.018, type:'triangle', lp:3600});
   },
-  /* ── 피젯 패드: 딸깍 토글 ── */
+  /* ── 피젯 패드: 딸깍 토글 (청축 토글처럼 짧고 단단한 금속성 딱) ── */
   clack:function(on){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    this.tone({at:t, f1:168, f2:104, glide:.026, gain:.42, decay:.045, attack:.0016, lp:760});
-    this.burst({at:t, type:'bandpass', freq:2300, q:2.4, gain:.46, decay:.012, attack:.0004});
-    this.burst({at:t+.0045, type:'bandpass', freq:1180, q:3.2, gain:.30, decay:.02, attack:.0006});
-    this.burst({at:t+.002, type:'lowpass', freq:520, q:.9, gain:.20, decay:.03, attack:.002, rate:.6});
-    if(on) this.burst({at:t+.021, type:'bandpass', freq:3200, q:6, gain:.14, decay:.008, attack:.0003});
+    /* 1. 판이 튀는 4.8kHz 금속성 딱 */
+    this.burst({at:t+.0004, freq:4800, q:5.5, gain:.95, decay:.0095, attack:.00028});
+    /* 2. 3.6kHz 하이패스 어택 — 아주 짧다 */
+    this.burst({at:t, type:'highpass', freq:3600, q:.6, gain:.70, decay:.0048, attack:.00028, rate:1.25});
+    /* 3. 축이 걸리는 2.7kHz 톡 */
+    this.burst({at:t+.0018, freq:2700, q:2.8, gain:.56, decay:.0115, attack:.0005});
+    /* 4. 손끝에 남는 얇은 몸통 (저역 최소) */
+    this.tone({at:t+.0012, f1:520, f2:400, glide:.02, gain:.06, decay:.018, attack:.0008, type:'triangle', lp:3200});
+    /* 켜질 때만: 걸쇠가 더 깊이 물리는 6.4kHz 짹 */
+    if(on) this.burst({at:t+.014, freq:6400, q:8, gain:.34, decay:.0055, attack:.00028});
   },
-  /* ── 래칫 다이얼: 톱니 하나 넘어가는 드르륵 ── */
-  ratchet:function(){
+  /* ── 래칫 다이얼: ENVE PRO 프리허브.
+     폴이 톱니를 넘는 2–4ms 금속성 '짹' + 카본 허브의 2.4–3.8kHz 링. 저역 통과 없음. ── */
+  ratchet:function(at){
+    var c=this.ensure(); if(!c) return;
+    var t=(at===undefined)?c.currentTime:at;
+    var j=1+(Math.random()-.5)*.10;
+    /* 1. 폴 충격 트랜지언트 4.5–9kHz, 2ms */
+    this.burst({at:t, type:'highpass', freq:5200*j, q:.55, gain:.76, decay:.0022, attack:.00018, rate:1.5});
+    /* 2. 금속 클릭 본체 5.5–8.5kHz */
+    this.burst({at:t+.00012, freq:(6400+Math.random()*1900)*j, q:4.8, gain:1.20, decay:.0030, attack:.00015});
+    /* 3. 카본 허브 공명 2.4–3.8kHz — 자전거 프리허브의 '팅' */
+    this.burst({at:t+.00040, freq:(2600+Math.random()*1100)*j, q:8, gain:.66, decay:.0060, attack:.0002});
+    /* 4. 짧게 사라지는 8kHz 공기 꼬리 */
+    this.burst({at:t+.0012, freq:8200*j, q:6, gain:.28, decay:.0028, attack:.00018});
+  },
+  /* 빠르게 넘어간 톱니 수만큼 4–5.5ms 간격으로 연사: '찌르르르륵' */
+  ratchetRun:function(n){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    this.burst({at:t, type:'bandpass', freq:2400+Math.random()*900, q:4.5, gain:.26, decay:.0055, attack:.0003});
-    this.burst({at:t+.0022, type:'bandpass', freq:760+Math.random()*220, q:2.6, gain:.15, decay:.008, attack:.0004});
-    this.tone({at:t, f1:190, f2:150, glide:.012, gain:.08, decay:.016, attack:.001, lp:900});
+    n=Math.max(1,Math.min(4,n|0));
+    for(var k=0;k<n;k++) this.ratchet(t+k*.0050);
   },
-  /* ── 노치 슬라이더: 칸에 걸리는 똑딱 ── */
+  /* ── 노치 슬라이더: 칸에 걸리는 밝은 플라스틱 똑딱 ── */
   tick:function(up){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime;
-    this.tone({at:t, f1:up?260:220, f2:up?200:170, glide:.01, gain:.22, decay:.02, attack:.0012, lp:1200});
-    this.burst({at:t, type:'bandpass', freq:1900+(up?300:0), q:4, gain:.22, decay:.006, attack:.0003});
+    var f=up?1.14:.94;
+    this.burst({at:t, type:'highpass', freq:4200*f, q:.7, gain:.96, decay:.0038, attack:.00024, rate:1.25});
+    this.burst({at:t+.00035, freq:5300*f, q:6.5, gain:1.45, decay:.0078, attack:.00024});
+    this.burst({at:t+.0013, freq:3100*f, q:3.6, gain:.76, decay:.0085, attack:.0004});
+    this.tone({at:t+.0006, f1:1400*f, f2:1100*f, glide:.012, gain:.05, decay:.014, attack:.0006, type:'triangle', lp:4800});
   },
-  /* ── 조이스틱: 부드러운 스프링 ── */
+  /* ── 조이스틱: 공기 중에 맑게 울리는 스프링 핑 ── */
   spring:function(k){
     var c=this.ensure(); if(!c) return;
     var t=c.currentTime, g=k===undefined?1:k;
-    this.tone({at:t, f1:150, f2:236, glide:.11, gain:.20*g, decay:.14, attack:.006, type:'sine', lp:1100});
-    this.tone({at:t+.012, f1:300, f2:430, glide:.10, gain:.09*g, decay:.11, attack:.008, type:'triangle', lp:1700});
-    this.burst({at:t, type:'lowpass', freq:900, q:.7, gain:.06*g, decay:.06, attack:.008, rate:.5});
+    /* 1. 1.56kHz 스프링 핑 */
+    this.tone({at:t, f1:1560, f2:1720, glide:.02, gain:.26*g, decay:.13, attack:.0008, type:'triangle', lp:8000});
+    /* 2. 배음이 겹쳐 반짝이는 2.4kHz */
+    this.tone({at:t+.002, f1:2380, f2:2560, glide:.016, gain:.15*g, decay:.10, attack:.0008, type:'sine'});
+    /* 3. 금속 코일이 튀는 짧은 공기 어택 */
+    this.burst({at:t, type:'highpass', freq:3600, q:.7, gain:.34*g, decay:.010, attack:.0003});
+    /* 4. 반짝이는 4.6kHz 스프링 끝 */
+    this.burst({at:t+.0006, freq:4600, q:4.5, gain:.95*g, decay:.009, attack:.00025});
+    this.burst({at:t+.0012, type:'highpass', freq:6500, q:.6, gain:.30*g, decay:.020, attack:.002});
+    /* 5. 튕겨 돌아오는 작은 되울림 */
+    this.tone({at:t+.034, f1:1900, f2:2060, glide:.02, gain:.07*g, decay:.07, attack:.0012, type:'triangle', lp:6500});
   }
 
 };
@@ -2367,7 +2404,8 @@ function shatterAll(){
   paintPips();
 }
 
-/* squishy core press */
+/* squishy core press — 껍질이 벗겨진 코어에서는 왁스 파편을 만들지 않는다.
+   파편은 껍질이 깨지는 동안(fractureAt·detachChip)과 7번째 파손 순간(shatterAll)에만 생긴다. */
 function pressCore(nx,ny){
   waxS.pressed=true;
   waxS.vy+=1.15;
@@ -2376,10 +2414,6 @@ function pressCore(nx,ny){
   waxS.ballV+=1.7;
   A.squish(.95); buzz(22);
   waxS.ripples.push({x:nx,y:ny,r:.15,life:1});
-  if(waxS.polys.length>0){
-    addCrackWeb(nx,ny,2);
-    spawnShards(2,.4,nx*.9,ny*.9);
-  }
   wake();
 }
 function releaseCore(){
@@ -3076,7 +3110,7 @@ fidToggle.addEventListener('click', function(){
 });
 
 /* 2) 래칫 다이얼 (관성 회전 + 톱니마다 드르륵) */
-var dialAng=0, dialVel=0, dialDetent=0, dialPtr=null, dialPrevA=0, dialPrevT=0, dialLastTick=0, dialRaf=0;
+var dialAng=0, dialVel=0, dialDetent=0, dialPtr=null, dialPrevA=0, dialPrevT=0, dialLastTick=0, dialLastBuzz=0, dialRaf=0;
 function dialAngleAt(e){
   var r=fidDial.getBoundingClientRect();
   return Math.atan2(e.clientY-(r.top+r.height/2), e.clientX-(r.left+r.width/2))*180/Math.PI;
@@ -3084,11 +3118,17 @@ function dialAngleAt(e){
 function paintDial(){
   dialRot.style.transform='rotate('+dialAng+'deg)';
   fidDial.setAttribute('aria-valuenow', String(Math.round(((dialAng%360)+360)%360)));
-  var d=Math.round(dialAng/15);
+  /* 톱니 7°: 살짝만 돌려도 톱니를 넘고, 빠르게 튕기면 한 프레임에 여러 톱니를 지나간다 */
+  var d=Math.round(dialAng/7);
   if(d!==dialDetent){
+    var crossed=d-dialDetent;
     dialDetent=d;
     var now=performance.now();
-    if(now-dialLastTick>24){ dialLastTick=now; A.ratchet(); buzz(4); }
+    if(now-dialLastTick>12){
+      dialLastTick=now;
+      A.ratchetRun(Math.abs(crossed));
+      if(now-dialLastBuzz>40){ dialLastBuzz=now; buzz(3); }
+    }
   }
 }
 fidDial.addEventListener('pointerdown', function(e){
@@ -3133,7 +3173,7 @@ fidDial.addEventListener('keydown', function(e){
   if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return;
   e.preventDefault();
   A.ensure();
-  dialAng+=(e.key==='ArrowRight'?15:-15);
+  dialAng+=(e.key==='ArrowRight'?7:-7);
   paintDial();
 });
 
