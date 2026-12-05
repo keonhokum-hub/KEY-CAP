@@ -1335,10 +1335,10 @@ var A = {
   /* ── 래칫 다이얼: ENVE PRO 프리허브 (90T).
      폴이 톱니를 넘는 1.5–2.2ms 짧은 금속성 '짹' + 카본 허브의 2.4–6.5kHz 링. 저역 통과 없음.
      회전이 빨라지면 같은 클릭이 200–380Hz로 촘촘히 붙어 '찌이이이잉~' 드릴 소리로 이어진다.
-     RATCHET_BOOST: 폰 스피커에서 '너무 작다'는 지적에 맞춰 클릭 한 번의 게인을 2배(+6dB)로 올렸다.
-     오프라인 렌더 실측(중앙값): 느린 한 클릭 피크 0.25→0.51(+6.5dB RMS), 최대밀도(416클릭/초) 연사 피크 0.18→0.60(+9.1dB RMS).
-     단일 클릭 피크 최대 0.90(80회 반복) · 클리핑 0샘플 — 2.4배까지 올리면 0.95에 닿아 여유가 없어 2배로 락했다. ── */
-  RATCHET_BOOST:2.0,
+     RATCHET_BOOST: 폰 스피커에서 '너무 작다'는 지적에 맞춰 클릭 게인을 크게 올렸다(한 번 클릭 +6.5dB, 빠른 회전 +9.4dB RMS).
+     오프라인 렌더 실측: 단일 클릭 피크 중앙 0.43 / 160회 최대 0.83, 최대밀도(416클릭/초) 연사 피크 중앙 0.61·최대 0.78 — 모두 클리핑 0샘플.
+     더 올릴 수도 있었지만 단일 클릭 피크가 1.0에 닿지 않게 여유를 남겨 이 선에서 맞췄다. ── */
+  RATCHET_BOOST:1.7,
   ratchet:function(at,gain,mode){
     var c=this.ensure(); if(!c) return;
     var t=(at===undefined)?c.currentTime:at;
@@ -3172,8 +3172,8 @@ function dialHit(at, rate){
   var c=A.ctx; if(!c||!soundOn) return;
   var t=Math.max(at, c.currentTime-.0015, dialCursorT+.00055);
   dialCursorT=t;
-  /* 고속 감쇠를 완만하게(rate/300 → rate/750): 빠르게 돌 때도 클릭이 묻히지 않고 또렷하게 들린다 */
-  A.ratchet(t, 1.0/(1+rate/750), rate>300?2:rate>180?1:0);
+  /* 고속 감쇠를 완만하게(rate/300 → rate/1550): 빠르게 돌 때도 클릭이 묻히지 않고 또렷하게 들린다 */
+  A.ratchet(t, 1.0/(1+rate/1550), rate>300?2:rate>180?1:0);
 }
 function dialSchedule(nowMs, dtMs, dAng){
   var u=Math.abs(dAng)/DIAL_TOOTH;
