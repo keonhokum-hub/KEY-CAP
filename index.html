@@ -992,26 +992,30 @@ function buzz(ms){
 /* ── audio engine ────────────────────────────── */
 var A = {
   ctx:null, master:null, noise:null,
-  ensure:function(){
-    if(!soundOn) return null;
+  /* 오디오 그래프는 미리 만들어 둔다: 첫 타격에서 컨텍스트를 만드느라 생기는 끊김 방지 */
+  build:function(){
+    if(this.ctx) return this.ctx;
     var AC = window.AudioContext || window.webkitAudioContext;
     if(!AC) return null;
-    if(!this.ctx){
-      try{
-        this.ctx = new AC();
-        var comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -11; comp.knee.value = 16; comp.ratio.value = 6.5;
-        comp.attack.value = .002; comp.release.value = .12;
-        this.master = this.ctx.createGain();
-        this.master.gain.value = .78;
-        this.master.connect(comp); comp.connect(this.ctx.destination);
-        var len = Math.floor(this.ctx.sampleRate*.7);
-        var buf = this.ctx.createBuffer(1,len,this.ctx.sampleRate);
-        var d = buf.getChannelData(0);
-        for(var i=0;i<len;i++) d[i] = Math.random()*2-1;
-        this.noise = buf;
-      }catch(e){ this.ctx=null; return null; }
-    }
+    try{
+      this.ctx = new AC();
+      var comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -11; comp.knee.value = 16; comp.ratio.value = 6.5;
+      comp.attack.value = .002; comp.release.value = .12;
+      this.master = this.ctx.createGain();
+      this.master.gain.value = .78;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+      var len = Math.floor(this.ctx.sampleRate*.7);
+      var buf = this.ctx.createBuffer(1,len,this.ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for(var i=0;i<len;i++) d[i] = Math.random()*2-1;
+      this.noise = buf;
+    }catch(e){ this.ctx=null; return null; }
+    return this.ctx;
+  },
+  ensure:function(){
+    if(!soundOn) return null;
+    if(!this.ctx && !this.build()) return null;
     if(this.ctx.state==='suspended'){ try{ this.ctx.resume(); }catch(e){} }
     return this.ctx;
   },
@@ -1493,6 +1497,8 @@ function ledHsl(i,t){
 
 function ledFrame(ts){
   ledRaf=requestAnimationFrame(ledFrame);
+/* 첫 터치 전에 오디오 그래프를 만들어 두어 첫 타격이 끊기지 않게 한다 */
+setTimeout(function(){ if(soundOn) try{ A.build(); }catch(e){} }, 400);
   if(document.hidden) return;
   if(mode!=='keys'){ lastLedTs=ts; return; }
   if(ts-lastLedTs<50) return;
