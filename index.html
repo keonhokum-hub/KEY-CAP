@@ -2111,7 +2111,7 @@ var waxS={
   sx:1, sy:1, vx:0, vy:0, tilt:0, vtilt:0,
   pressed:false, pressAmt:0, rubbing:false, lastRub:0,
   wob:0, wobT:0, ballSq:0, ballV:0,
-  seams:[], chunks:[], taps:0
+  seams:[], chunks:[], taps:0, whites:[]
 };
 function buildPips(){
   pipEl.innerHTML='';
@@ -2124,8 +2124,8 @@ function paintPips(){
 buildPips(); paintPips();
 
 var SPECK=[];
-for(var si=0;si<80;si++){
-  SPECK.push({a:Math.random()*TAU, r:Math.sqrt(Math.random())*.94, s:.35+Math.random()*1.1, o:.03+Math.random()*.09});
+for(var si=0;si<210;si++){
+  SPECK.push({a:Math.random()*TAU, r:Math.sqrt(Math.random())*.955, s:.24+Math.random()*1.05, o:.02+Math.random()*.115});
 }
 
 function fitCanvas(){
@@ -2170,52 +2170,158 @@ function bodySprite(R,F){
 }
 
 function paintBody(ctx,r,F){
-  /* 몸통: 진한 색이 배어 있는 반투명 왁스 — 중심은 우유빛, 테두리는 채도 높은 그늘 */
-  var g=ctx.createRadialGradient(-r*.36,-r*.44,r*.02,0,0,r*1.04);
-  g.addColorStop(0,hsl(F.h,Math.min(100,F.s*.96),Math.min(94,F.l+14)));
-  g.addColorStop(.20,hsl(F.h,Math.min(100,F.s*1.06),Math.min(88,F.l+1)));
-  g.addColorStop(.44,hsl(F.h,Math.min(100,F.s*1.1),Math.max(28,F.l-8)));
-  g.addColorStop(.66,hsl(F.h,Math.min(100,F.s*1.12),Math.max(24,F.l-19)));
-  g.addColorStop(.86,hsl(F.h2,Math.min(100,F.s*1.14),Math.max(20,F.l-29)));
-  g.addColorStop(1,hsl(F.h2,Math.min(100,F.s*1.06),Math.max(13,F.l-39)));
+  /* 뽀얗고 반투명한 파라핀 왁스 껍질.
+     얇은 곳은 속 색이 비쳐 짙고, 두꺼운 가장자리로 갈수록 우유를 섞은 듯 뽀얗게 흐려진다.
+     표면에는 겹겹이 밀려 붙은 왁스 시트의 층 자국과 미세한 서리 알갱이가 앉아 있다. */
+  var g=ctx.createRadialGradient(-r*.36,-r*.44,r*.02,0,0,r*1.05);
+  g.addColorStop(0,hsl(F.h,Math.min(92,F.s*.86),Math.min(96,F.l+22)));
+  g.addColorStop(.16,hsl(F.h,Math.min(96,F.s*.96),Math.min(92,F.l+11)));
+  g.addColorStop(.36,hsl(F.h,Math.min(100,F.s*1.02),Math.min(88,F.l+1)));
+  g.addColorStop(.56,hsl(F.h,Math.min(100,F.s*1.06),Math.max(30,F.l-8)));
+  g.addColorStop(.74,hsl(F.h,Math.min(100,F.s*1.10),Math.max(26,F.l-18)));
+  g.addColorStop(.90,hsl(F.h2,Math.min(100,F.s*1.12),Math.max(21,F.l-28)));
+  g.addColorStop(1,hsl(F.h2,Math.min(100,F.s*1.05),Math.max(15,F.l-38)));
   ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.fillStyle=g; ctx.fill();
 
   ctx.save();
   ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
 
-  /* 왁스 특유의 불균일한 몰링 (반투명한 얼룩) */
-  for(var mi=0;mi<7;mi++){
-    var ma=mi*2.399, mr=r*(.18+.22*((mi*37)%5)/5);
+  /* 파라핀의 우유 빛 확산 — 가장자리(두꺼운 층)로 갈수록 뽀얗게 죽는다 */
+  var mw=ctx.createRadialGradient(-r*.10,-r*.16,r*.26,0,0,r*1.02);
+  mw.addColorStop(0,'rgba(255,255,255,0)');
+  mw.addColorStop(.52,'rgba(255,255,255,.035)');
+  mw.addColorStop(.80,'rgba(255,255,255,.11)');
+  mw.addColorStop(.94,'rgba(255,255,255,.22)');
+  mw.addColorStop(1,'rgba(255,255,255,.34)');
+  ctx.fillStyle=mw; ctx.fillRect(-r,-r,r*2,r*2);
+
+  /* 왁스 속에 번진 우유 덩어리 (불균일한 몰링) — 반투명한 왁스의 두께 차이 */
+  for(var mi=0;mi<10;mi++){
+    var ma=mi*2.399+.6, mr=r*(.20+.24*((mi*37)%5)/5);
     var mx=Math.cos(ma)*mr, my=Math.sin(ma)*mr*.82;
-    var mrad=ctx.createRadialGradient(mx,my,0,mx,my,r*(.34+.1*((mi*13)%3)));
-    mrad.addColorStop(0,hsl(F.h,Math.min(100,F.s+16),Math.min(96,F.l+9),.16));
-    mrad.addColorStop(.6,hsl(F.h,F.s,Math.max(28,F.l-6),.07));
+    var mrad=ctx.createRadialGradient(mx,my,0,mx,my,r*(.30+.11*((mi*13)%3)));
+    mrad.addColorStop(0,'rgba(255,255,255,.115)');
+    mrad.addColorStop(.55,'rgba(255,255,255,.045)');
     mrad.addColorStop(1,'rgba(255,255,255,0)');
     ctx.fillStyle=mrad; ctx.fillRect(-r,-r,r*2,r*2);
   }
 
+  /* 성긴 우유 자국 — 판마다 두께가 달라 생기는 불규칙한 뽀얀 얼룩 */
+  for(var bi=0;bi<5;bi++){
+    var ba=bi*1.863+1.1;
+    var br2=r*(.42+.34*((bi*11)%4)/4);
+    var bx=Math.cos(ba)*br2*.72, by=Math.sin(ba)*br2*.66;
+    ctx.save();
+    ctx.translate(bx,by); ctx.rotate(ba*1.7);
+    ctx.scale(1.5+.5*((bi*7)%3)/3, .7+.3*((bi*5)%3)/3);
+    var bgl=ctx.createRadialGradient(0,0,0,0,0,r*.34);
+    bgl.addColorStop(0,'rgba(255,255,255,.13)');
+    bgl.addColorStop(.55,'rgba(255,255,255,.06)');
+    bgl.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.beginPath(); ctx.arc(0,0,r*.34,0,TAU); ctx.fillStyle=bgl; ctx.fill();
+    ctx.restore();
+  }
+
   /* 왁스 속을 통과한 빛 — 아래쪽에서 올라오는 진한 색 번짐 (반투명감) */
   var tr=ctx.createRadialGradient(r*.12,r*.66,r*.04,0,r*.18,r*1.06);
-  tr.addColorStop(0,hsl(F.h,Math.min(100,F.s+30),Math.max(30,F.l+2),.42));
-  tr.addColorStop(.40,hsl(F.h,Math.min(100,F.s+16),Math.max(26,F.l-8),.18));
+  tr.addColorStop(0,hsl(F.h,Math.min(100,F.s+26),Math.max(32,F.l+4),.40));
+  tr.addColorStop(.40,hsl(F.h,Math.min(100,F.s+14),Math.max(28,F.l-6),.17));
   tr.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=tr; ctx.fillRect(-r,-r,r*2,r*2);
 
-  /* 우유빛 베일 (윗쪽) */
-  var mv=ctx.createRadialGradient(-r*.2,-r*.55,r*.05,-r*.15,-r*.3,r*r);
-  mv.addColorStop(0,'rgba(255,255,255,.13)');
-  mv.addColorStop(.45,'rgba(255,255,255,.035)');
-  mv.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=mv; ctx.fillRect(-r,-r,r*2,r*2);
+  /* 겹겹이 밀려 붙은 왁스 시트의 층 자국 — 동심원 호를 따라 얇은 판이 겹쳐 있다 */
+  ctx.lineCap='round';
+  for(var li=0;li<6;li++){
+    var lr=r*(.46+li*.098), la0=-2.7+li*.62, la1=la0+1.35+((li*7)%5)*.22;
+    ctx.beginPath(); ctx.arc(0,0,lr,la0,la1);
+    ctx.strokeStyle='rgba(255,255,255,.055)'; ctx.lineWidth=Math.max(1.4,r*(.022+.008*((li*5)%3)));
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0,0,lr-.5,la0,la1);
+    ctx.strokeStyle='rgba(255,255,255,.10)'; ctx.lineWidth=Math.max(.7,r*.006);
+    ctx.stroke();
+    /* 층의 아래 그늘 — 판이 겹친 경계 */
+    ctx.beginPath(); ctx.arc(0,0,lr+.6,la0,la1);
+    ctx.strokeStyle=hsl(F.h,Math.min(100,F.s),Math.max(22,F.l-16),.10);
+    ctx.lineWidth=Math.max(.8,r*.008);
+    ctx.stroke();
+  }
+
+  /* 진주빛 광택 — 넓게 지나가는 무지갯빛 하이라이트 */
+  ctx.save();
+  ctx.translate(-r*.30,-r*.36); ctx.rotate(-.62);
+  ctx.scale(1.9,.66);
+  var pr=ctx.createRadialGradient(0,0,0,0,0,r*.52);
+  pr.addColorStop(0,hsl(F.h+18,60,96,.16));
+  pr.addColorStop(.45,hsl(F.h,70,92,.06));
+  pr.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*.52,0,TAU); ctx.fillStyle=pr; ctx.fill();
+  ctx.restore();
 
   /* 아래 오른쪽 반사광 — 색을 머금은 빛 */
   var bg=ctx.createRadialGradient(r*.52,r*.68,r*.02,r*.4,r*.5,r*.95);
-  bg.addColorStop(0,hsl(F.h,Math.min(100,F.s+18),Math.min(92,F.l+14),.34));
-  bg.addColorStop(.5,hsl(F.h,Math.min(100,F.s+8),Math.min(88,F.l+2),.12));
+  bg.addColorStop(0,hsl(F.h,Math.min(100,F.s+14),Math.min(94,F.l+16),.30));
+  bg.addColorStop(.5,hsl(F.h,Math.min(100,F.s+6),Math.min(90,F.l+4),.11));
   bg.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=bg; ctx.fillRect(-r,-r,r*2,r*2);
 
-  /* 왁스 알갱이 */
+  /* 우유빛 베일 (윗쪽) */
+  var mv=ctx.createRadialGradient(-r*.2,-r*.55,r*.05,-r*.15,-r*.3,r*r);
+  mv.addColorStop(0,'rgba(255,255,255,.15)');
+  mv.addColorStop(.45,'rgba(255,255,255,.04)');
+  mv.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=mv; ctx.fillRect(-r,-r,r*2,r*2);
+
+  /* 얇은 왁스 필름의 접힘 자국 — 뽀얗게 빛나는 가는 주름선과 그 아래 그늘 */
+  for(var ci=0;ci<11;ci++){
+    var ca=ci*2.399+.35, cr=r*(.22+.66*((ci*29)%7)/7);
+    var cx0=Math.cos(ca)*cr, cy0=Math.sin(ca)*cr*.94;
+    var clen=r*(.26+.30*((ci*17)%5)/5);
+    var cb=ca+1.15+((ci*11)%5)*.34;
+    var cx1=cx0+Math.cos(cb)*clen, cy1=cy0+Math.sin(cb)*clen;
+    var cbow=(Math.random()-.5);
+    var mx0=(cx0+cx1)*.5+Math.cos(cb+1.57)*clen*.22*cbow;
+    var my0=(cy0+cy1)*.5+Math.sin(cb+1.57)*clen*.22*cbow;
+    /* 주름 아래의 옅은 그늘 */
+    ctx.beginPath(); ctx.moveTo(cx0+r*.004,cy0+r*.006);
+    ctx.quadraticCurveTo(mx0+r*.004,my0+r*.006,cx1+r*.004,cy1+r*.006);
+    ctx.strokeStyle='rgba(24,54,86,.055)'; ctx.lineWidth=Math.max(1.2,r*.0075); ctx.stroke();
+    /* 접힌 자리의 뽀얀 선 */
+    ctx.beginPath(); ctx.moveTo(cx0,cy0);
+    ctx.quadraticCurveTo(mx0,my0,cx1,cy1);
+    ctx.strokeStyle='rgba(255,255,255,'+(.09+((ci*7)%4)*.030)+')';
+    ctx.lineWidth=Math.max(.8,r*.0036); ctx.stroke();
+    /* 겹친 필름층의 가는 두 번째 선 */
+    if(ci%3===0){
+      ctx.beginPath(); ctx.moveTo(cx0-r*.006,cy0-r*.008);
+      ctx.quadraticCurveTo(mx0-r*.006,my0-r*.008,cx1-r*.006,cy1-r*.008);
+      ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=Math.max(.6,r*.0025); ctx.stroke();
+    }
+  }
+
+  /* 겹겹이 밀려 붙은 왁스 필름 판 — 두께가 달라 생기는 넓고 부드러운 명암 차이 */
+  for(var pi2=0;pi2<6;pi2++){
+    var pa=pi2*1.047+.55, pb=pa+.9+.35*((pi2*7)%3)/3;
+    var pr0=r*(.10+.10*((pi2*5)%3)/3);
+    var ex0=Math.cos(pa)*r*1.06, ey0=Math.sin(pa)*r*1.06;
+    var ex1=Math.cos(pb)*r*1.06, ey1=Math.sin(pb)*r*1.06;
+    var imx=(ex0+ex1)*.5, imy=(ey0+ey1)*.5;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos((pa+pb)/2)*pr0, Math.sin((pa+pb)/2)*pr0);
+    ctx.quadraticCurveTo(ex0*.55+imx*.12, ey0*.55+imy*.12, ex0, ey0);
+    ctx.quadraticCurveTo(imx*1.02, imy*1.02, ex1, ey1);
+    ctx.closePath();
+    var light=(pi2%2===0);
+    ctx.fillStyle=light?'rgba(255,255,255,.045)':hsl(F.h,Math.min(100,F.s),Math.max(24,F.l-20),.055);
+    ctx.shadowColor=light?'rgba(255,255,255,.10)':hsl(F.h,Math.min(100,F.s),Math.max(24,F.l-20),.10);
+    ctx.shadowBlur=r*.05;
+    ctx.fill();
+    ctx.shadowColor='transparent'; ctx.shadowBlur=0;
+    /* 판이 겹친 경계의 뽀얀 선 */
+    ctx.beginPath(); ctx.moveTo(ex0,ey0); ctx.quadraticCurveTo(imx*1.02,imy*1.02,ex1,ey1);
+    ctx.strokeStyle='rgba(255,255,255,.07)'; ctx.lineWidth=Math.max(.8,r*.004); ctx.stroke();
+  }
+
+  /* 서리 알갱이 */
   for(var i=0;i<SPECK.length;i++){
     var sp=SPECK[i];
     ctx.beginPath();
@@ -2227,42 +2333,52 @@ function paintBody(ctx,r,F){
   /* 테두리 안쪽 그늘 — 공처럼 보이게 */
   var rg=ctx.createRadialGradient(0,0,r*.58,0,0,r);
   rg.addColorStop(0,'rgba(0,0,0,0)');
-  rg.addColorStop(.64,'rgba(0,0,0,.05)');
-  rg.addColorStop(.86,'rgba(0,0,0,.22)');
-  rg.addColorStop(1,'rgba(0,0,0,.48)');
+  rg.addColorStop(.64,'rgba(0,0,0,.04)');
+  rg.addColorStop(.86,'rgba(0,0,0,.19)');
+  rg.addColorStop(1,'rgba(0,0,0,.44)');
   ctx.fillStyle=rg; ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.fill();
 
-  /* 젖은 광택 — 큰 소프트 하이라이트 */
+  /* 반투명 왁스 표면의 넓고 부드러운 비단 광택 */
   ctx.save();
   ctx.translate(-r*.30,-r*.44);
   ctx.rotate(-.55);
   ctx.scale(1.72,.74);
   var hl=ctx.createRadialGradient(0,0,0,0,0,r*.46);
-  hl.addColorStop(0,'rgba(255,255,255,.46)');
-  hl.addColorStop(.26,'rgba(255,255,255,.18)');
-  hl.addColorStop(.62,'rgba(255,255,255,.04)');
+  hl.addColorStop(0,'rgba(255,255,255,.34)');
+  hl.addColorStop(.26,'rgba(255,255,255,.14)');
+  hl.addColorStop(.62,'rgba(255,255,255,.035)');
   hl.addColorStop(1,'rgba(255,255,255,0)');
   ctx.beginPath(); ctx.arc(0,0,r*.46,0,TAU); ctx.fillStyle=hl; ctx.fill();
   ctx.restore();
 
-  /* 또렷한 작은 스펙큘러 — 코팅된 왁스의 반짝임 */
+  /* 스펙큘러 — 뽀얀 왁스 표면이라 또렷한 점 대신 부드럽게 번진 반짝임 */
   ctx.save();
-  ctx.translate(-r*.45,-r*.52);
+  ctx.translate(-r*.44,-r*.50);
   ctx.rotate(-.5);
-  ctx.scale(2.15,.44);
-  var gl=ctx.createRadialGradient(0,0,0,0,0,r*.16);
-  gl.addColorStop(0,'rgba(255,255,255,.95)');
-  gl.addColorStop(.4,'rgba(255,255,255,.34)');
+  ctx.scale(2.05,.52);
+  var gl=ctx.createRadialGradient(0,0,0,0,0,r*.20);
+  gl.addColorStop(0,'rgba(255,255,255,.52)');
+  gl.addColorStop(.28,'rgba(255,255,255,.26)');
+  gl.addColorStop(.62,'rgba(255,255,255,.07)');
   gl.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.beginPath(); ctx.arc(0,0,r*.16,0,TAU); ctx.fillStyle=gl; ctx.fill();
+  ctx.beginPath(); ctx.arc(0,0,r*.20,0,TAU); ctx.fillStyle=gl; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.translate(-r*.40,-r*.46);
+  ctx.rotate(-.5);
+  ctx.scale(2.4,.30);
+  var gl2=ctx.createRadialGradient(0,0,0,0,0,r*.10);
+  gl2.addColorStop(0,'rgba(255,255,255,.40)');
+  gl2.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.beginPath(); ctx.arc(0,0,r*.10,0,TAU); ctx.fillStyle=gl2; ctx.fill();
   ctx.restore();
 
   /* 위 가장자리의 젖은 띠 — 얇고 밝은 하이라이트 */
   ctx.save();
   ctx.beginPath();
   ctx.arc(0,0,r*.965,Math.PI*1.06,Math.PI*1.72);
-  ctx.strokeStyle='rgba(255,255,255,.38)'; ctx.lineWidth=Math.max(1.2,r*.014); ctx.lineCap='round';
-  ctx.shadowColor='rgba(255,255,255,.55)'; ctx.shadowBlur=r*.03;
+  ctx.strokeStyle='rgba(255,255,255,.34)'; ctx.lineWidth=Math.max(1.2,r*.014); ctx.lineCap='round';
+  ctx.shadowColor='rgba(255,255,255,.5)'; ctx.shadowBlur=r*.03;
   ctx.stroke();
   ctx.restore();
 
@@ -2270,15 +2386,15 @@ function paintBody(ctx,r,F){
 
   /* outer edge */
   ctx.beginPath(); ctx.arc(0,0,r-.6,0,TAU);
-  ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1.2; ctx.stroke();
+  ctx.strokeStyle='rgba(255,255,255,.16)'; ctx.lineWidth=1.2; ctx.stroke();
 
   /* 아래로 빠져나오는 빛 */
   ctx.save();
   ctx.beginPath();
   ctx.arc(0,0,r*.952,Math.PI*.14,Math.PI*.86);
-  ctx.strokeStyle=hsl(F.h,Math.min(100,F.s+18),Math.min(97,F.l+22),.46);
-  ctx.lineWidth=Math.max(2.2,r*.038); ctx.lineCap='round';
-  ctx.shadowColor=hsl(F.h,Math.min(100,F.s+18),Math.min(97,F.l+26),.65);
+  ctx.strokeStyle=hsl(F.h,Math.min(100,F.s+16),Math.min(98,F.l+26),.42);
+  ctx.lineWidth=Math.max(2.2,r*.036); ctx.lineCap='round';
+  ctx.shadowColor=hsl(F.h,Math.min(100,F.s+16),Math.min(98,F.l+30),.6);
   ctx.shadowBlur=r*.12;
   ctx.stroke();
   ctx.restore();
@@ -2322,6 +2438,13 @@ function polyPathAdd(g,poly,r){
   for(var i=1;i<v.length;i++) g.lineTo(v[i][0]*r, v[i][1]*r);
   g.closePath();
 }
+/* 중심에서 바깥으로 살짝 키운 윤곽 — 들려 올라온 판의 바깥 테두리 */
+function polyPathScaled(g,poly,r,k){
+  var v=poly.verts, cx=poly.cx, cy=poly.cy;
+  g.moveTo((cx+(v[0][0]-cx)*k)*r,(cy+(v[0][1]-cy)*k)*r);
+  for(var i=1;i<v.length;i++) g.lineTo((cx+(v[i][0]-cx)*k)*r,(cy+(v[i][1]-cy)*k)*r);
+  g.closePath();
+}
 function inPoly(px,py,poly){
   var v=poly.verts, c=false;
   for(var i=0,j=v.length-1;i<v.length;j=i++){
@@ -2350,35 +2473,52 @@ function nearHole(px,py){
   return m;
 }
 
-/* jagged cracks that branch outward from a point */
+/* 굵은 균열에서 가는 거미줄 균열이 갈라져 나가는 문양.
+   각 선은 굵기(w)와 진하기(a)를 가진다 — 주름진 주름(crown)은 굵고 밝게, 잔가지는 가늘고 옅게. */
 function addCrackWeb(cx,cy,count){
-  var lines=[], base=Math.random()*TAU;
+  var lines=[], rays=[], base=Math.random()*TAU;
   for(var k=0;k<count;k++){
     var ang=base+(k/count)*TAU+(Math.random()-.5)*.55;
-    var x=cx, y=cy, len=0, seg=.055+Math.random()*.05;
+    var x=cx, y=cy, len=0, seg=.060+Math.random()*.045;
     var pts=[[x,y]];
-    var steps=4+((Math.random()*4)|0);
+    var steps=5+((Math.random()*4)|0);
     for(var i=0;i<steps;i++){
-      ang+=(Math.random()-.5)*.62;
-      seg*=(.9+Math.random()*.2);
+      ang+=(Math.random()-.5)*.55;
+      seg*=(.90+Math.random()*.17);
       var nx2=x+Math.cos(ang)*seg, ny2=y+Math.sin(ang)*seg;
       var d=Math.sqrt(nx2*nx2+ny2*ny2);
       if(d>.963){ nx2*=.963/d; ny2*=.963/d; pts.push([nx2,ny2]); len+=seg; break; }
       x=nx2; y=ny2; pts.push([x,y]); len+=seg;
-      if(i>0 && i<steps-1 && Math.random()<.34){
-        var sa=ang+(Math.random()<.5?1:-1)*(.5+Math.random()*.55);
+      if(i>0 && i<steps-1 && Math.random()<.42){
+        var sa=ang+(Math.random()<.5?1:-1)*(.5+Math.random()*.6);
         var bx=x, by=y, bp=[[bx,by]], bl=0;
         for(var j=0;j<2+((Math.random()*2)|0);j++){
           sa+=(Math.random()-.5)*.6;
-          var ss=seg*(.45+Math.random()*.5);
+          var ss=seg*(.42+Math.random()*.5);
           bx+=Math.cos(sa)*ss; by+=Math.sin(sa)*ss;
           if(bx*bx+by*by>.93) break;
           bp.push([bx,by]); bl+=ss;
         }
-        if(bp.length>1) lines.push({pts:bp, len:bl});
+        if(bp.length>1) lines.push({pts:bp, len:bl, w:.52, a:.62});
       }
     }
-    if(pts.length>1) lines.push({pts:pts, len:len});
+    if(pts.length>1){
+      lines.push({pts:pts, len:len, w:1, a:.92});
+      rays.push(pts);
+    }
+  }
+  /* 이웃한 균열 사이를 잇는 가는 거미줄 — 판 위로 하얗게 번진 미세 균열 */
+  for(var r1=0;r1<rays.length;r1++){
+    for(var r2=r1+1;r2<rays.length;r2++){
+      var A=rays[r1], B=rays[r2];
+      var ia=1+((Math.random()*(A.length-1))|0), ib=1+((Math.random()*(B.length-1))|0);
+      var pa=A[ia], pb=B[ib];
+      var dd=Math.hypot(pb[0]-pa[0], pb[1]-pa[1]);
+      if(dd<.34 && dd>.06){
+        var mx2=(pa[0]+pb[0])*.5+(Math.random()-.5)*.03, my2=(pa[1]+pb[1])*.5+(Math.random()-.5)*.03;
+        lines.push({pts:[pa,[mx2,my2],pb], len:dd, w:.38, a:.5});
+      }
+    }
   }
   waxS.cracks.push({lines:lines, prog:0});
   if(waxS.cracks.length>14) waxS.cracks.shift();
@@ -2544,24 +2684,29 @@ function seamPath(g, list, r, offK, popK){
 }
 function drawSeams(g, hot, cold, r, F){
   var groups=hot.length?[[hot,1],[cold,0]]:[[cold,0]];
+  var lip=hsl(F.h,Math.min(30,F.s*.32),Math.min(99,F.l+44),.95);
   for(var gi=0;gi<groups.length;gi++){
     var list=groups[gi][0], pop=groups[gi][1];
     if(!list.length) continue;
-    var pw=1+(pop?.06:0);
+    var pw=1+(pop?.07:0);
     function stroke(w,col,offK){
       seamPath(g,list,r,offK,.012);
-      g.lineWidth=Math.max(1.1,w*pw); g.strokeStyle=col;
+      g.lineWidth=Math.max(1.0,w*pw); g.strokeStyle=col;
       g.stroke();
     }
     g.lineJoin='round'; g.lineCap='round';
-    /* 1. 벗겨진 쪽(말랑이 속)으로 부드럽게 번지는 그늘 */
-    stroke(Math.max(12,r*.120),'rgba(18,6,2,.055)', -.018);
-    stroke(Math.max(10,r*.086),'rgba(18,6,2,.055)', -.012);
-    stroke(Math.max(6,r*.055),'rgba(18,6,2,.070)',  -.008);
-    /* 2. 남은 껍질의 부러진 왁스 단면 — 왁스빛이 도는 밝은 띠 */
-    stroke(Math.max(3.5,r*.046), hsl(F.h,Math.min(100,F.s*.55),Math.min(96,F.l+34),.96), .012);
-    /* 3. 갈라진 골 — 조각이 떨어져 나간 틈 */
-    stroke(Math.max(1.2,r*.008), hsl(F.h,60,12,.70), 0);
+    /* 1. 벗겨진 쪽(말랑이 속)으로 번지는 그늘 — 판 아래로 떨어진 그림자 */
+    stroke(Math.max(12,r*.110),'rgba(14,24,42,.07)', -.017);
+    stroke(Math.max(8,r*.070),'rgba(14,24,42,.08)', -.010);
+    /* 2. 백화된 넓은 테 — 왁스가 하얗게 일어난 자리 */
+    stroke(Math.max(8,r*.060),'rgba(255,255,255,.10)', .004);
+    /* 3. 부러진 껍질의 단면 — 남은 껍질 쪽에 얇게 빛나는 왁스 벽.
+       두 겹으로 겹친 얇은 왁스 판의 테가 나란히 보인다. */
+    stroke(Math.max(3.6,r*.022),lip,.009);
+    stroke(Math.max(1.6,r*.008),'rgba(255,255,255,.86)',.016);
+    stroke(Math.max(1.2,r*.005),'rgba(255,255,255,.34)',.028);
+    /* 4. 갈라진 골 — 두 판이 벌어진 틈 */
+    stroke(Math.max(1.2,r*.008),hsl(F.h,Math.min(54,F.s*.42),Math.max(18,F.l-34),.52), 0);
   }
 }
 
@@ -2576,8 +2721,8 @@ function fractureAt(nx,ny){
   var chunk=chunkAt(nx,ny);
   if(chunk) peelChunk(chunk, nx, ny, last);
   /* 매번 다른 모양의 균열 문양 */
-  addCrackWeb(nx,ny, 4+((Math.random()*4)|0));
-  if(Math.random()<.55) addCrackWeb(nx,ny, 2+((Math.random()*3)|0));
+  addCrackWeb(nx,ny, 3+((Math.random()*2)|0));
+  if(Math.random()<.34) addCrackWeb(nx,ny, 2);
   waxS.lastTap={x:nx, y:ny};
   waxS.progress=Math.min(1,waxS.taps/PIPN);
   waxS.pressAmt=1;
@@ -2585,6 +2730,8 @@ function fractureAt(nx,ny){
   waxS.wob=1; waxS.wobT=0;
   waxS.ballV+=2.2;
   waxS.ripples.push({x:nx*.58,y:ny*.58,r:.15,life:1});
+  waxS.whites.push({x:nx, y:ny, r:.085, life:1});
+  if(waxS.whites.length>9) waxS.whites.shift();
   spawnShards(first?6:3, first?1.15:.85, nx*.92, ny*.92);
   waxS.coreTarget=1;
   paintPips();
@@ -2730,6 +2877,7 @@ function recoil(){
   waxS.cracks=[];
   waxS.ripples=[];
   waxS.shards=[];
+  waxS.whites=[];
   waxS.polys=[];
   waxS.seams=[]; waxS.chunks=[];
   buildChunks();
@@ -2753,6 +2901,7 @@ function busy(){
   if(st.shards.length) return true;
   if(st.ripples.length) return true;
   if(st.cracks.some(function(c){ return c.prog<1; })) return true;
+  if(st.whites.length) return true;
   if(Math.abs(st.coreA-st.coreTarget)>.002) return true;
   if(Math.abs(st.shellFade-(st.broken?0:1))>.01) return true;
   if(Math.abs(st.sy-1)>.002||Math.abs(st.sx-1)>.002||Math.abs(st.vy)>.002||Math.abs(st.vx)>.002) return true;
@@ -2785,6 +2934,13 @@ function step(dt){
     sh.rot+=sh.vr*dt;
     sh.life-=sh.decay*dt;
     if(sh.life<=0||sh.y>H+80) st.shards.splice(s,1);
+  }
+
+  /* 백화된 자리가 서서히 번지며 옅어진다 */
+  for(var wi=st.whites.length-1;wi>=0;wi--){
+    var wh=st.whites[wi];
+    wh.life-=dt*2.6; wh.r+=dt*.10;
+    if(wh.life<=0) st.whites.splice(wi,1);
   }
 
   /* ripples */
@@ -2892,6 +3048,250 @@ function draw(){
 var shellCv=document.createElement('canvas'), shellCtx=shellCv.getContext('2d');
 var shellPx=0, shellSz=0;
 
+/* ── 깨진 껍질의 단면·판 조각 (정지 기하) ───────────
+   껍질이 벗겨진 자리는 매 타격마다 고정된 모양이므로 한 번 그려 캐시한다.
+   덕분에 두꺼운 왁스 단면·그림자·겹친 판 조각을 프레임마다 다시 그리지 않아도 된다. */
+var fracCv=document.createElement('canvas'), fracCtx=fracCv.getContext('2d');
+var fracPx=0, fracSz=0, fracKey='';
+
+function polyDetail(p){
+  if(p.detail) return p.detail;
+  var v=p.verts, n=v.length, d={bristles:[], plates:[], outer:[], ring:null};
+  /* 파단선을 잘게 부순 톱니 — 곧게 잘린 듯한 선 대신 왁스가 들쭉날쭉 부러진 테두리 */
+  var jag=[];
+  for(var i0=0;i0<n;i0++){
+    var a=v[i0], b=v[(i0+1)%n];
+    jag.push([a[0],a[1]]);
+    var cuts=1+((Math.random()<.45)?1:0);
+    for(var c=1;c<=cuts;c++){
+      var t=c/(cuts+1);
+      var mx=a[0]+(b[0]-a[0])*t, my=a[1]+(b[1]-a[1])*t;
+      var dx=p.cx-mx, dy=p.cy-my, dl=Math.hypot(dx,dy)||1;
+      var push=(Math.random()-.35)*.011;   /* 대체로 안쪽으로 깎이고 가끔 삐죽 */
+      mx+=dx/dl*push+(Math.random()-.5)*.004;
+      my+=dy/dl*push+(Math.random()-.5)*.004;
+      jag.push([mx,my]);
+    }
+  }
+  d.ring={verts:jag, cx:p.cx, cy:p.cy, r:1};
+  /* 부러진 테두리에서 삐죽 나온 왁스 섬유 */
+  var nj=jag.length;
+  var nb=Math.min(38, Math.max(14, nj*2));
+  for(var i=0;i<nb;i++){
+    var t2=Math.random()*(nj-1), j0=Math.floor(t2), f2=t2-j0;
+    var q0=jag[j0], q1=jag[(j0+1)%nj];
+    var x=q0[0]+(q1[0]-q0[0])*f2, y=q0[1]+(q1[1]-q0[1])*f2;
+    var ddx=p.cx-x, ddy=p.cy-y, LL=Math.hypot(ddx,ddy)||1;
+    var ang=Math.atan2(ddy,ddx)+(Math.random()-.5)*1.7;
+    var len=.005+Math.random()*.017;
+    d.bristles.push([x,y,x+Math.cos(ang)*len,y+Math.sin(ang)*len]);
+  }
+  /* 테두리를 따라 겹쳐진 얇은 왁스 판 조각 — 안쪽(구멍 위)으로 조금 접혀 있다 */
+  /* 안쪽으로 접힌 필름 조각은 그리지 않는다 (테두리가 겹줄로 보이기 때문) */
+  for(var k2=0;k2<2;k2++) d.outer.push(makePlate(p,false,.024+Math.random()*.026));
+  p.detail=d;
+  return d;
+}
+
+/* 조각의 파단선 일부를 안(또는 밖)으로 밀어 만든 각진 판 */
+function makePlate(p,toCenter,w){
+  var v=p.verts, n=v.length;
+  var span=2+((Math.random()*3)|0);
+  var i0=(Math.random()*n)|0;
+  var pts=[], back=[];
+  for(var k=0;k<=span;k++){
+    var q=v[(i0+k)%n];
+    pts.push([q[0],q[1]]);
+    var dx=p.cx-q[0], dy=p.cy-q[1], dl=Math.hypot(dx,dy)||1;
+    var ang=Math.atan2(dy,dx)+(Math.random()-.5)*.85;
+    var wr=w*(.55+Math.random()*.95);
+    var bx=q[0]+Math.cos(ang)*wr*(toCenter?1:-1);
+    var by=q[1]+Math.sin(ang)*wr*(toCenter?1:-1);
+    var dd=Math.hypot(bx,by);
+    if(dd>.972){ bx*=.972/dd; by*=.972/dd; }
+    back.push([bx,by]);
+  }
+  var verts=pts.concat(back.reverse());
+  var ax=0, ay=0;
+  for(var i2=0;i2<verts.length;i2++){ ax+=verts[i2][0]; ay+=verts[i2][1]; }
+  return {verts:verts, cx:ax/verts.length, cy:ay/verts.length, r:1};
+}
+
+function paintPlates(g,r,F,list){
+  for(var i=0;i<list.length;i++){
+    var fl=list[i];
+    g.save();
+    g.beginPath(); polyPath(g,fl,r,0);
+    g.shadowColor='rgba(10,20,38,.13)';
+    g.shadowBlur=Math.max(2,r*.012);
+    g.shadowOffsetX=r*.006; g.shadowOffsetY=r*.010;
+    var px=fl.cx*r, py=fl.cy*r, sw=r*.040;
+    var pg=g.createLinearGradient(px-sw,py-sw,px+sw,py+sw);
+    pg.addColorStop(0,'rgba(255,255,255,.74)');
+    pg.addColorStop(.45,hsl(F.h,Math.min(30,F.s*.30),Math.min(99,F.l+46),.34));
+    pg.addColorStop(1,hsl(F.h,Math.min(38,F.s*.36),Math.min(97,F.l+40),.18));
+    g.fillStyle=pg; g.fill();
+    g.shadowColor='transparent'; g.shadowBlur=0; g.shadowOffsetX=0; g.shadowOffsetY=0;
+    g.strokeStyle='rgba(255,255,255,.66)'; g.lineWidth=Math.max(.7,r*.0034); g.stroke();
+    /* 필름 조각 위로 흐르는 반짝임 */
+    g.beginPath();
+    g.moveTo(fl.verts[0][0]*r, fl.verts[0][1]*r);
+    g.lineTo(fl.verts[fl.verts.length-1][0]*r, fl.verts[fl.verts.length-1][1]*r);
+    g.strokeStyle='rgba(255,255,255,.34)'; g.lineWidth=Math.max(.7,r*.0026); g.stroke();
+    g.restore();
+  }
+}
+
+/* 중심에서 kIn~kOut 으로 부풀린 고리 경로 — 껍질 쪽에 얹히는 왁스 단면 띠 */
+function bandPath(g,poly,r,kIn,kOut){
+  var v=poly.verts, cx=poly.cx, cy=poly.cy, n=v.length, i;
+  g.beginPath();
+  g.moveTo((cx+(v[0][0]-cx)*kIn)*r,(cy+(v[0][1]-cy)*kIn)*r);
+  for(i=1;i<n;i++) g.lineTo((cx+(v[i][0]-cx)*kIn)*r,(cy+(v[i][1]-cy)*kIn)*r);
+  g.closePath();
+  g.moveTo((cx+(v[0][0]-cx)*kOut)*r,(cy+(v[0][1]-cy)*kOut)*r);
+  for(i=1;i<n;i++) g.lineTo((cx+(v[i][0]-cx)*kOut)*r,(cy+(v[i][1]-cy)*kOut)*r);
+  g.closePath();
+}
+
+/* 껍질 단면 층을 한 번 그려 캔버스에 굽는다 */
+function fractureLayer(R){
+  var st=waxS;
+  var key=st.taps+'|'+st.polys.length+'|'+flavorIdx+'|'+DPR.toFixed(2)+'|'+Math.round(R);
+  if(fracKey===key && fracPx) return fracCv;
+  var need=Math.ceil((R+6)*2*DPR);
+  if(fracPx!==need){
+    fracCv.width=need; fracCv.height=need;
+    fracPx=need; fracSz=need/DPR;
+  }
+  var g=fracCtx;
+  g.setTransform(DPR,0,0,DPR,0,0);
+  g.clearRect(0,0,fracSz,fracSz);
+  g.save();
+  g.translate(fracSz/2,fracSz/2);
+  g.beginPath(); g.arc(0,0,R*.996,0,TAU); g.clip();
+  paintFracture(g,R,FLAVORS[flavorIdx]);
+  g.restore();
+  fracKey=key;
+  return fracCv;
+}
+
+/* 폴리곤 테두리에서 안쪽으로 inset 만큼 들어간 띠(고리)의 경로 — evenodd 로 채운다 */
+function ringPath(g,poly,r,inset){
+  var v=poly.verts, cx=poly.cx, cy=poly.cy, n=v.length, i;
+  g.beginPath();
+  g.moveTo(v[0][0]*r,v[0][1]*r);
+  for(i=1;i<n;i++) g.lineTo(v[i][0]*r,v[i][1]*r);
+  g.closePath();
+  function ins(q){
+    var dx=cx-q[0], dy=cy-q[1], dd=Math.hypot(dx,dy)||1;
+    var k=Math.min(1,inset/dd);
+    return [(q[0]+dx*k)*r,(q[1]+dy*k)*r];
+  }
+  var q0=ins(v[0]);
+  g.moveTo(q0[0],q0[1]);
+  for(i=1;i<n;i++){ var qp=ins(v[i]); g.lineTo(qp[0],qp[1]); }
+  g.closePath();
+}
+
+function paintFracture(g,r,F){
+  var st=waxS;
+  if(!st.polys.length) return;
+  g.lineJoin='round'; g.lineCap='round';
+  for(var m=0;m<st.polys.length;m++){
+    var pl=st.polys[m], d=polyDetail(pl), ring=d.ring;
+    g.save();
+
+    /* 0. 껍질 표면이 하얗게 일어난 넓은 테 — 응력을 받아 백화된 왁스.
+       이 뽀얀 번짐이 있어야 테두리가 '그려 놓은 선'이 아니라 부러진 왁스로 보인다. */
+    g.beginPath(); polyPath(g,ring,r,0);
+    g.strokeStyle='rgba(255,255,255,.12)'; g.lineWidth=Math.max(8,r*.105); g.stroke();
+    g.beginPath(); polyPathScaled(g,ring,r,1.020);
+    g.strokeStyle='rgba(255,255,255,.13)'; g.lineWidth=Math.max(5,r*.068); g.stroke();
+    g.beginPath(); polyPathScaled(g,ring,r,1.048);
+    g.strokeStyle='rgba(255,255,255,.07)'; g.lineWidth=Math.max(4,r*.050); g.stroke();
+    /* 들려 올라온 판이 껍질 위에 드리우는 얇은 그늘 */
+    g.beginPath(); polyPathScaled(g,ring,r,1.009);
+    g.strokeStyle='rgba(20,34,58,.15)'; g.lineWidth=Math.max(2,r*.011); g.stroke();
+
+    g.save();
+    g.beginPath(); polyPath(g,pl,r,0); g.clip();
+
+    /* 1. 드러난 말랑이가 구멍 속에서 불룩 올라온 돔 — 빛은 좌상단 */
+    var dr=Math.sqrt((pl.area||.35)/Math.PI)*r;
+    var hcx=pl.cx*r, hcy=pl.cy*r;
+    if(dr>r*.02){
+      var dg=g.createRadialGradient(hcx-dr*.26,hcy-dr*.32,dr*.05,hcx,hcy,dr*1.04);
+      dg.addColorStop(0,'rgba(255,255,255,.26)');
+      dg.addColorStop(.34,'rgba(255,255,255,.13)');
+      dg.addColorStop(.64,'rgba(255,255,255,.03)');
+      dg.addColorStop(.86,'rgba(18,4,10,.12)');
+      dg.addColorStop(1,'rgba(14,3,8,.30)');
+      g.fillStyle=dg;
+      g.fillRect(hcx-dr*1.3, hcy-dr*1.3, dr*2.6, dr*2.6);
+    }
+
+    /* 2a. 껍질과 말랑이 사이의 좁은 틈 — 테두리 안쪽을 따라 얇게 깔리는 그늘 */
+    g.beginPath(); polyPath(g,pl,r,Math.max(.8,r*.003));
+    g.strokeStyle='rgba(8,18,34,.16)'; g.lineWidth=Math.max(1.2,r*.012); g.stroke();
+
+    /* 2. 들려 올라온 껍질 밑 그림자 — 빛 반대쪽(우하단)에만 짙게 드리운다 */
+    var shg=g.createLinearGradient(-r*.75,-r*.75,r*.75,r*.75);
+    shg.addColorStop(0,'rgba(12,24,44,0)');
+    shg.addColorStop(.40,'rgba(12,24,44,.04)');
+    shg.addColorStop(.72,'rgba(12,24,44,.07)');
+    shg.addColorStop(1,'rgba(12,24,44,.17)');
+    g.save();
+    g.translate(r*.009,r*.013);
+    g.beginPath(); polyPath(g,pl,r,0);
+    g.strokeStyle=shg; g.lineWidth=Math.max(3,r*.034);
+    g.stroke();
+    g.restore();
+
+    /* 3. 부러진 테두리 안쪽의 왁스 단면 — 안쪽으로 옅게 번지는 하얀 기운.
+       두꺼운 띠 대신 테두리에서 말랑이 쪽으로 스며들 듯 옅어진다. */
+    for(var bs=0;bs<3;bs++){
+      var bkk=bs/2;
+      g.beginPath(); polyPath(g,pl,r,Math.max(0,r*.005*bs));
+      g.strokeStyle=hsl(F.h,Math.min(26,F.s*.26),Math.min(99,F.l+46),(.62-bkk*.30)*.9);
+      g.lineWidth=Math.max(1.2,r*(.014-bs*.0038));
+      g.stroke();
+    }
+
+    g.restore(); /* unclip hole */
+
+    /* 5. 부러진 테 바깥의 뽀얀 번짐은 위 0번에서 이미 깔았다 (따로 선을 긋지 않는다) */
+    /* 6. 갓 부러진 하얀 테 — 판의 끝. 구간마다 두께가 달라 손으로 뜯긴 왁스처럼 보인다. */
+    var rv=ring.verts, rn=rv.length;
+    for(var si=0;si<rn;si++){
+      var qa=rv[si], qb=rv[(si+1)%rn];
+      var wob2=.55+.45*Math.sin(si*1.7+ring.cx*9)+.25*Math.sin(si*4.3);
+      g.beginPath();
+      g.moveTo(qa[0]*r,qa[1]*r); g.lineTo(qb[0]*r,qb[1]*r);
+      g.strokeStyle='rgba(255,255,255,'+(.50+.26*Math.max(0,Math.sin(si*2.1)))+')';
+      g.lineWidth=Math.max(.9,r*(.0028+.0034*Math.max(.18,wob2)));
+      g.stroke();
+    }
+
+    /* 6. 부러진 테에서 삐죽 나온 왁스 섬유 */
+    if(d.bristles.length){
+      g.beginPath();
+      for(var b=0;b<d.bristles.length;b++){
+        var br=d.bristles[b];
+        g.moveTo(br[0]*r,br[1]*r); g.lineTo(br[2]*r,br[3]*r);
+      }
+      g.strokeStyle='rgba(255,255,255,.5)'; g.lineWidth=Math.max(.6,r*.0034); g.stroke();
+    }
+    g.restore(); /* end poly */
+  }
+  /* 7. 테두리에 겹쳐진 얇은 왁스 판 조각들 — 구멍 위로 조금 접혀 올라와 있다 */
+  for(var q=0;q<st.polys.length;q++){
+    var pd=polyDetail(st.polys[q]);
+    paintPlates(g,r,F,pd.plates);
+    paintPlates(g,r,F,pd.outer);
+  }
+}
+
 function drawShell(cx,cy,R){
   var st=waxS, F=FLAVORS[flavorIdx];
   var r=R*st.coat;
@@ -2917,31 +3317,21 @@ function drawShell(cx,cy,R){
 
   /* cracks and the lit rim of every bite, kept inside the ball */
   sc.save();
-  sc.beginPath(); sc.arc(0,0,r,0,TAU); sc.clip();
-  drawCracksOn(sc,r);
-  /* 톱니 같은 껍질 구멍의 단면 — 캔 위에서 빛을 받는 밝은 왁스 테두리 */
-  for(var i=0;i<st.polys.length;i++){
-    var poly=st.polys[i];
-    /* 벗겨진 자리 바깥의 깊은 그늘 */
-    sc.save();
-    sc.shadowColor='rgba(26,12,5,.55)';
-    sc.shadowBlur=Math.max(3,r*.05);
-    sc.beginPath(); polyPath(sc,poly,r,0);
-    sc.strokeStyle='rgba(26,12,5,.42)';
-    sc.lineWidth=Math.max(1,r*.006);
-    sc.stroke();
-    sc.restore();
-    /* 바깥 크리스프한 흰 균열 테 — 좌상단이 밝고 우하단은 옅게 */
-    var gx=poly.cx*r, gy=poly.cy*r, gGr=poly.r*r*1.3;
-    var rimg=sc.createLinearGradient(gx-gGr,gy-gGr,gx+gGr,gy+gGr);
-    rimg.addColorStop(0,'rgba(255,255,255,'+(poly.big?.60:.98)+')');
-    rimg.addColorStop(.5,'rgba(255,255,255,'+(poly.big?.42:.72)+')');
-    rimg.addColorStop(1,'rgba(255,255,255,'+(poly.big?.20:.30)+')');
-    sc.beginPath(); polyPath(sc,poly,r,0);
-    sc.strokeStyle=rimg;
-    sc.lineWidth=Math.max(1.2,r*.012);
-    sc.stroke();
+  sc.beginPath(); sc.arc(0,0,r,0,TAU);
+  for(var hp=0;hp<st.polys.length;hp++) polyPathAdd(sc,st.polys[hp],r);
+  sc.clip('evenodd');
+  /* 충격점 주변 왁스가 하얗게 일어난 백화 */
+  for(var wi=0;wi<st.whites.length;wi++){
+    var wh=st.whites[wi];
+    if(wh.life<=0) continue;
+    var wx=wh.x*r, wy=wh.y*r, wr=wh.r*r*(1.9-wh.life*.9);
+    var wg=sc.createRadialGradient(wx,wy,0,wx,wy,wr);
+    wg.addColorStop(0,'rgba(255,255,255,'+(.26*wh.life)+')');
+    wg.addColorStop(.52,'rgba(255,255,255,'+(.10*wh.life)+')');
+    wg.addColorStop(1,'rgba(255,255,255,0)');
+    sc.fillStyle=wg; sc.fillRect(wx-wr,wy-wr,wr*2,wr*2);
   }
+  drawCracksOn(sc,r);
   sc.restore();
 
   /* punch the bites straight through the shell */
@@ -2957,111 +3347,22 @@ function drawShell(cx,cy,R){
   ctx.save();
   ctx.globalAlpha=fade;
   ctx.drawImage(shellCv,cx-shellSz/2,cy-shellSz/2,shellSz,shellSz);
-  ctx.restore();
 
-  /* the wall you see down inside each bite: 두꺼운 껍질 단면 + 안쪽 그늘 */
-  ctx.save();
-  ctx.globalAlpha=fade;
-  ctx.translate(cx,cy);
-  ctx.lineJoin='round';
-  for(var m=0;m<st.polys.length;m++){
-    var pl=st.polys[m];
-    ctx.save();
-    ctx.beginPath(); polyPath(ctx,pl,r,0);
-    ctx.clip();
-    /* 1. 껍질 단면(잘린 왁스 두께) — 밝은 띠 */
-    ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1,r*.012));
-    ctx.strokeStyle=pl.big? hsl(F.h,Math.min(100,F.s*.8),Math.min(97,F.l+24),1)
-                          : hsl(F.h,Math.min(100,F.s+14),Math.min(99,F.l+30),1);
-    ctx.lineWidth=Math.max(3, r*(pl.big?.030:.026));
-    ctx.stroke();
-    /* 2. 구멍 안쪽으로 떨어지는 그늘 (위·왼쪽 crescent)
-       큰 조각이 벗겨진 자리는 파단선의 부드러운 그늘이 그 역할을 하므로 얇게만 깐다 */
-    ctx.save();
-    ctx.translate(r*.018,r*.020);
-    ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1.6,r*.02));
-    ctx.strokeStyle=pl.big?'rgba(16,6,2,.10)':'rgba(16,6,2,.42)';
-    ctx.lineWidth=Math.max(4, r*(pl.big?.028:.05));
-    ctx.shadowColor=pl.big?'rgba(16,6,2,.14)':'rgba(16,6,2,.45)';
-    ctx.shadowBlur=pl.big?0:Math.max(3, r*.025);
-    ctx.stroke();
-    ctx.restore();
-    /* 3. 구멍 안쪽 벽의 방향성 그늘 (위·왼쪽이 깊고 아래는 밝다) */
-    if(!pl.big){
-    var hx=pl.cx*r, hy=pl.cy*r, hr=Math.max(1,pl.r*r*1.25);
-    var wg=ctx.createRadialGradient(hx-hr*.22,hy-hr*.26,hr*.18,hx,hy,hr*1.18);
-    wg.addColorStop(0,'rgba(24,10,4,0)');
-    wg.addColorStop(.54,'rgba(24,10,4,.05)');
-    wg.addColorStop(.82,'rgba(26,11,5,.26)');
-    wg.addColorStop(1,'rgba(16,5,1,.60)');
-    ctx.fillStyle=wg; ctx.fillRect(-r,-r,r*2,r*2);
-    /* 구멍으로 보이는 말랑이 표면의 굴곡 — 빛은 좌상단, 그늘은 우하단 */
-    var hcx=pl.cx*r, hcy=pl.cy*r, hrr=Math.max(2,pl.r*r);
-    var jg=ctx.createRadialGradient(hcx-hrr*.30,hcy-hrr*.36,hrr*.04,hcx,hcy,hrr*1.02);
-    jg.addColorStop(0,'rgba(255,255,255,.34)');
-    jg.addColorStop(.34,'rgba(255,255,255,.10)');
-    jg.addColorStop(.68,'rgba(0,0,0,.04)');
-    jg.addColorStop(1,'rgba(0,0,0,.34)');
-    ctx.fillStyle=jg; ctx.fillRect(-r,-r,r*2,r*2);
-    }
-    /* 아래쪽 벽에 맺힌 빛 */
-    if(!pl.big){
-      ctx.beginPath(); polyPath(ctx,pl,r,Math.max(1.6,r*.02));
-      ctx.strokeStyle='rgba(255,255,255,.26)';
-      ctx.lineWidth=Math.max(1.2,r*.013);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  /* 벗겨진 자리로 드러난 말랑이 — 구멍마다 속이 불룩 올라온 돔으로 보이게 칠한다.
-     가운데는 빛을 받아 밝고, 가장자리는 껍질 밑 그늘에 잠긴다. */
+  /* 벗겨진 자리의 껍질 단면·판 조각 (캐시된 한 장) */
   if(st.polys.length){
-    var i2;
-    for(i2=0;i2<st.polys.length;i2++){
-      var p2=st.polys[i2];
-      var dr=Math.sqrt((p2.area||.35)/Math.PI)*r;
-      var hcx=p2.cx*r, hcy=p2.cy*r;
-      ctx.save();
-      ctx.beginPath(); polyPath(ctx,p2,r,0); ctx.clip();
-      if(dr>r*.02){
-        var dg=ctx.createRadialGradient(hcx-dr*.26,hcy-dr*.32,dr*.05,hcx,hcy,dr*1.04);
-        dg.addColorStop(0,'rgba(255,255,255,.26)');
-        dg.addColorStop(.34,'rgba(255,255,255,.13)');
-        dg.addColorStop(.64,'rgba(255,255,255,.03)');
-        dg.addColorStop(.86,'rgba(18,4,10,.12)');
-        dg.addColorStop(1,'rgba(14,3,8,.30)');
-        ctx.fillStyle=dg;
-        ctx.fillRect(hcx-dr*1.3, hcy-dr*1.3, dr*2.6, dr*2.6);
-      }
-      ctx.restore();
-    }
-    /* 젖은 말랑이의 또렷한 스펙큘러 — 구멍이 그 자리를 드러냈을 때만 보인다 */
-    ctx.save();
-    ctx.beginPath();
-    for(i2=0;i2<st.polys.length;i2++) polyPathAdd(ctx,st.polys[i2],r);
-    ctx.clip();
-    ctx.beginPath(); ctx.arc(0,0,r*.918,0,TAU); ctx.clip();
-    ctx.translate(-r*.34,-r*.46);
-    ctx.rotate(-.55);
-    ctx.scale(1.55,.62);
-    var sg=ctx.createRadialGradient(0,0,0,0,0,r*.26);
-    sg.addColorStop(0,'rgba(255,255,255,.34)');
-    sg.addColorStop(.40,'rgba(255,255,255,.12)');
-    sg.addColorStop(1,'rgba(255,255,255,0)');
-    ctx.fillStyle=sg;
-    ctx.beginPath(); ctx.arc(0,0,r*.26,0,TAU); ctx.fill();
-    ctx.restore();
+    var fl=fractureLayer(R);
+    ctx.drawImage(fl,cx-fracSz/2,cy-fracSz/2,fracSz,fracSz);
   }
+  ctx.restore();
 
   /* 파단선: 벗겨진 조각과 남은 껍질의 경계마다 굵고 톱니 같은 균열을 새긴다.
      남은 껍질 쪽에 부러진 단면이 빛나고, 벗겨진 쪽(말랑이 속)으로 그늘이 떨어진다. */
   var NC=st.chunks?st.chunks.length:0;
   if(NC && st.seams){
     var hot=[], cold=[];
-    for(var q=0;q<st.seams.length;q++){
-      var sm=st.seams[q];
-      var Lc=st.chunks[(q+NC-1)%NC], Rc=st.chunks[q%NC];
+    for(var q2=0;q2<st.seams.length;q2++){
+      var sm=st.seams[q2];
+      var Lc=st.chunks[(q2+NC-1)%NC], Rc=st.chunks[q2%NC];
       if(Lc.peeled===Rc.peeled) continue;
       var rem=Lc.peeled?Rc:Lc;
       var sgn=(sm.nx*Math.cos(rem.ang)+sm.ny*Math.sin(rem.ang))>=0?1:-1;
@@ -3070,46 +3371,69 @@ function drawShell(cx,cy,R){
     }
     if(hot.length+cold.length){
       ctx.save();
+      ctx.globalAlpha=fade;
+      ctx.translate(cx,cy);
       ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
       drawSeams(ctx, hot, cold, r, F);
       ctx.restore();
     }
   }
-  ctx.restore();
 }
 
 function drawCracksOn(g,r){
   var list=waxS.cracks;
-  g.lineCap='round'; g.lineJoin='round';
+  if(!list.length) return;
+  var pMain=null, pFine=null;
   for(var k=0;k<list.length;k++){
     var c=list[k], t=clamp(c.prog,0,1);
     if(t<=0) continue;
     for(var b=0;b<c.lines.length;b++){
       var br=c.lines[b];
+      var path=(br.w<.7)?pFine:pMain;
       var lim=br.len*t, acc=0, started=false, ended=false;
-      g.beginPath();
+      var seg=[];
       for(var i=1;i<br.pts.length&&!ended;i++){
         var p0=br.pts[i-1], p1=br.pts[i];
-        if(!started){ g.moveTo(p0[0]*r,p0[1]*r); started=true; }
+        if(!started){ seg.push(p0); started=true; }
         var segLen=Math.hypot(p1[0]-p0[0],p1[1]-p0[1]);
         if(acc+segLen>lim){
           var f=segLen?(lim-acc)/segLen:1;
-          g.lineTo((p0[0]+(p1[0]-p0[0])*f)*r,(p0[1]+(p1[1]-p0[1])*f)*r);
+          seg.push([p0[0]+(p1[0]-p0[0])*f, p0[1]+(p1[1]-p0[1])*f]);
           ended=true;
         }else{
-          g.lineTo(p1[0]*r,p1[1]*r);
+          seg.push(p1);
           acc+=segLen;
         }
       }
-      if(!started) continue;
-      g.strokeStyle='rgba(255,255,255,.30)';
-      g.lineWidth=Math.max(1.1,r*.011);
-      g.stroke();
-      g.strokeStyle='rgba(46,22,12,.42)';
-      g.lineWidth=Math.max(.6,r*.005);
-      g.stroke();
+      if(!started||seg.length<2) continue;
+      if(br.w<.7){
+        if(!pFine) pFine=new Path2D();
+        pFine.moveTo(seg[0][0]*r, seg[0][1]*r);
+        for(var q=1;q<seg.length;q++) pFine.lineTo(seg[q][0]*r, seg[q][1]*r);
+      }else{
+        if(!pMain) pMain=new Path2D();
+        pMain.moveTo(seg[0][0]*r, seg[0][1]*r);
+        for(var q2=1;q2<seg.length;q2++) pMain.lineTo(seg[q2][0]*r, seg[q2][1]*r);
+      }
     }
   }
+  if(!pMain && !pFine) return;
+  g.lineCap='round'; g.lineJoin='round';
+  /* 1. 균열 아래로 떨어지는 옅은 그늘 — 판이 갈라진 골 */
+  if(pMain){
+    g.save(); g.translate(r*.005,r*.007);
+    g.strokeStyle='rgba(20,34,58,.17)'; g.lineWidth=Math.max(1.2,r*.015);
+    g.stroke(pMain);
+    g.restore();
+  }
+  /* 2. 백화된 넓은 테 — 왁스가 하얗게 일어난 자리 */
+  if(pFine){ g.strokeStyle='rgba(255,255,255,.17)'; g.lineWidth=Math.max(1.6,r*.017); g.stroke(pFine); }
+  if(pMain){ g.strokeStyle='rgba(255,255,255,.22)'; g.lineWidth=Math.max(2.2,r*.024); g.stroke(pMain); }
+  /* 3. 또렷한 흰 균열선 */
+  if(pFine){ g.strokeStyle='rgba(255,255,255,.62)'; g.lineWidth=Math.max(.9,r*.0052); g.stroke(pFine); }
+  if(pMain){ g.strokeStyle='rgba(255,255,255,.94)'; g.lineWidth=Math.max(1.2,r*.0078); g.stroke(pMain); }
+  /* 4. 균열 한가운데의 틈 — 살짝 어두운 실선으로 판이 벌어진 느낌 */
+  if(pMain){ g.strokeStyle='rgba(30,44,70,.20)'; g.lineWidth=Math.max(.5,r*.0022); g.stroke(pMain); }
 }
 
 var cSpr=null, cSprKey='', cSprSz=0;
