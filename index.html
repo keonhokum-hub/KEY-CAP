@@ -2702,9 +2702,9 @@ function drawSeams(g, hot, cold, r, F){
     stroke(Math.max(8,r*.060),'rgba(255,255,255,.10)', .004);
     /* 3. 부러진 껍질의 단면 — 남은 껍질 쪽에 얇게 빛나는 왁스 벽.
        두 겹으로 겹친 얇은 왁스 판의 테가 나란히 보인다. */
-    stroke(Math.max(3.6,r*.022),lip,.009);
-    stroke(Math.max(1.6,r*.008),'rgba(255,255,255,.86)',.016);
-    stroke(Math.max(1.2,r*.005),'rgba(255,255,255,.34)',.028);
+    stroke(Math.max(3.2,r*.019),lip,.009);
+    stroke(Math.max(1.4,r*.007),'rgba(255,255,255,.74)',.016);
+    stroke(Math.max(1.1,r*.0045),'rgba(255,255,255,.26)',.028);
     /* 4. 갈라진 골 — 두 판이 벌어진 틈 */
     stroke(Math.max(1.2,r*.008),hsl(F.h,Math.min(54,F.s*.42),Math.max(18,F.l-34),.52), 0);
   }
@@ -3127,12 +3127,12 @@ function paintPlates(g,r,F,list){
     g.shadowOffsetX=r*.006; g.shadowOffsetY=r*.010;
     var px=fl.cx*r, py=fl.cy*r, sw=r*.040;
     var pg=g.createLinearGradient(px-sw,py-sw,px+sw,py+sw);
-    pg.addColorStop(0,'rgba(255,255,255,.74)');
-    pg.addColorStop(.45,hsl(F.h,Math.min(30,F.s*.30),Math.min(99,F.l+46),.34));
-    pg.addColorStop(1,hsl(F.h,Math.min(38,F.s*.36),Math.min(97,F.l+40),.18));
+    pg.addColorStop(0,'rgba(255,255,255,.58)');
+    pg.addColorStop(.45,hsl(F.h,Math.min(30,F.s*.30),Math.min(99,F.l+46),.26));
+    pg.addColorStop(1,hsl(F.h,Math.min(38,F.s*.36),Math.min(97,F.l+40),.12));
     g.fillStyle=pg; g.fill();
     g.shadowColor='transparent'; g.shadowBlur=0; g.shadowOffsetX=0; g.shadowOffsetY=0;
-    g.strokeStyle='rgba(255,255,255,.66)'; g.lineWidth=Math.max(.7,r*.0034); g.stroke();
+    g.strokeStyle='rgba(255,255,255,.52)'; g.lineWidth=Math.max(.7,r*.0030); g.stroke();
     /* 필름 조각 위로 흐르는 반짝임 */
     g.beginPath();
     g.moveTo(fl.verts[0][0]*r, fl.verts[0][1]*r);
@@ -3253,8 +3253,8 @@ function paintFracture(g,r,F){
     for(var bs=0;bs<3;bs++){
       var bkk=bs/2;
       g.beginPath(); polyPath(g,pl,r,Math.max(0,r*.005*bs));
-      g.strokeStyle=hsl(F.h,Math.min(26,F.s*.26),Math.min(99,F.l+46),(.62-bkk*.30)*.9);
-      g.lineWidth=Math.max(1.2,r*(.014-bs*.0038));
+      g.strokeStyle=hsl(F.h,Math.min(26,F.s*.26),Math.min(99,F.l+46),(.40-bkk*.22)*.9);
+      g.lineWidth=Math.max(1.2,r*(.012-bs*.0034));
       g.stroke();
     }
 
@@ -3268,8 +3268,8 @@ function paintFracture(g,r,F){
       var wob2=.55+.45*Math.sin(si*1.7+ring.cx*9)+.25*Math.sin(si*4.3);
       g.beginPath();
       g.moveTo(qa[0]*r,qa[1]*r); g.lineTo(qb[0]*r,qb[1]*r);
-      g.strokeStyle='rgba(255,255,255,'+(.50+.26*Math.max(0,Math.sin(si*2.1)))+')';
-      g.lineWidth=Math.max(.9,r*(.0028+.0034*Math.max(.18,wob2)));
+      g.strokeStyle='rgba(255,255,255,'+(.42+.22*Math.max(0,Math.sin(si*2.1)))+')';
+      g.lineWidth=Math.max(.9,r*(.0020+.0022*Math.max(.18,wob2)));
       g.stroke();
     }
 
