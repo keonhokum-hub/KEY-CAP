@@ -2084,7 +2084,7 @@ var waxS={
   sx:1, sy:1, vx:0, vy:0, tilt:0, vtilt:0,
   pressed:false, pressAmt:0, rubbing:false, lastRub:0,
   wob:0, wobT:0, ballSq:0, ballV:0,
-  chips:[], taps:0
+  split:null, taps:0
 };
 function buildPips(){
   pipEl.innerHTML='';
@@ -2386,19 +2386,86 @@ function bump(fromX,fromY){
 }
 
 /* the tap itself: a bite right under the finger, cracks radiating from it */
-/* 금이 간 조각이 실제로 떨어져 나간다: 조각 → 파편 + 구멍 */
-function detachChip(chip){
+/* 금이 간 조각이 그 자리에서 떨어져 나간다: 조각 → 파편 + 구멍.
+   소리와 진동은 타격(fractureAt)에서 한 번만 낸다 — 여기서는 절대 소리를 내지 않는다. */
+function detachChip(chip, shards){
   waxS.polys.push({cx:chip.cx, cy:chip.cy, r:chip.r, verts:chip.verts});
   if(waxS.polys.length>16) waxS.polys.shift();
-  spawnShards(7, .95, chip.cx*.92, chip.cy*.92);
-  A.crack(2.4);
-  buzz([30,12,20]);
+  spawnShards(shards===undefined?7:shards, .95, chip.cx*.92, chip.cy*.92);
   waxS.ballV+=1.3; waxS.wob=.8; waxS.wobT=0;
   waxS.ripples.push({x:chip.cx*.6,y:chip.cy*.6,r:.13,life:1});
   waxS.coreTarget=1;
 }
 
-/* 타격: 먼저 충격점에서 랜덤한 균열이 뻗고, 그 조각은 잠시 뒤에 부서져 떨어진다 */
+/* 반토막: 타격점을 지나 공을 가로지르는 굵은 균열선.
+   양 끝은 공 테두리에 닿고, 선은 정확히 타격점을 지난다. */
+function addSplit(nx,ny){
+  var ang=Math.random()*TAU, dx=Math.cos(ang), dy=Math.sin(ang);
+  /* |P0 + d·t| = R 의 두 근 = 선이 공 테두리와 만나는 지점 */
+  var RR=.995, p=nx*dx+ny*dy, q=nx*nx+ny*ny-RR*RR;
+  var disc=Math.max(0,p*p-q), sq=Math.sqrt(disc);
+  var t1=-p-sq, t2=-p+sq;
+  if(t2-t1<.55) return addSplit(nx,ny);   /* 거의 접선이면 다시 뽑는다 */
+  var N=14, arr=[], lat=0;
+  for(var i=0;i<=N;i++){
+    var t=t1+(t2-t1)*(i/N);
+    /* 타격점(t=0)에서는 흔들리지 않고 멀어질수록 크게 톱니처럼 흔들린다.
+       옆 점과의 어긋남을 진행 간격보다 작게 묶어 선이 제자리로 접히지 않게 한다 */
+    var away=Math.min(1,Math.abs(t)/.20);
+    var step=(t2-t1)/N;
+    var j=(Math.random()-.5)*step*.62;
+    if(Math.random()<.26) j+=(Math.random()<.5?-1:1)*step*.55;
+    lat=clamp(lat+j, -.075, .075)*.86;
+    var off=lat*away;
+    var x=nx+dx*t-dy*off, y=ny+dy*t+dx*off;
+    var dd=Math.sqrt(x*x+y*y);
+    if(dd>.998){ x*=.998/dd; y*=.998/dd; }
+    arr.push({t:t, x:x, y:y});
+  }
+  /* 정확히 타격점을 지나는 점을 끼워 넣는다 */
+  arr.push({t:0, x:nx, y:ny});
+  arr.sort(function(a,b){ return a.t-b.t; });
+  var pts=[];
+  for(var j2=0;j2<arr.length;j2++) pts.push([arr[j2].x, arr[j2].y]);
+  waxS.split={pts:pts, nx:-dy, ny:dx, pop:1};
+}
+
+function traceSplit(g, sp, r){
+  var pts=sp.pts;
+  g.beginPath();
+  g.moveTo(pts[0][0]*r, pts[0][1]*r);
+  for(var i=1;i<pts.length;i++) g.lineTo(pts[i][0]*r, pts[i][1]*r);
+}
+
+/* 반토막 파단선: 갈라진 골을 사이에 두고 밝게 부러진 왁스 단면이 마주 본다 */
+function drawSplitSeam(g, sp, r, cx, cy, F){
+  g.save();
+  g.translate(cx,cy);
+  g.beginPath(); g.arc(0,0,r,0,TAU); g.clip();
+  g.lineJoin='round'; g.lineCap='round';
+  var pop=1+(sp.pop||0)*.35;
+  function line(w,col,blur,shade,ox,oy){
+    traceSplit(g,sp,r);
+    g.lineWidth=Math.max(1.2,w*pop); g.strokeStyle=col;
+    g.shadowColor=shade||'transparent'; g.shadowBlur=blur||0;
+    g.shadowOffsetX=ox||0; g.shadowOffsetY=oy||0;
+    g.stroke();
+  }
+  /* 1. 파단선 한쪽에 떨어지는 그늘 — 반대쪽 조각이 들려 올라간 것처럼 보인다 */
+  line(Math.max(7,r*.115),'rgba(20,7,2,.34)', r*.04, 'rgba(12,4,1,.70)', -sp.nx*r*.022, -sp.ny*r*.022);
+  /* 2. 부러진 왁스 단면 — 껍질보다 밝고 탁한 같은 색 */
+  line(Math.max(4,r*.070), hsl(F.h,Math.min(80,F.s*.55),90,.96), 0);
+  /* 3. 단면 안쪽의 젖은 톤 */
+  line(Math.max(3,r*.048), hsl(F.h,Math.min(80,F.s*.70),78,.92), 0);
+  /* 4. 갈라진 골 — 두 조각 사이의 검은 틈이 가장 깊다 */
+  line(Math.max(2.2,r*.026),'rgba(14,5,2,.95)', r*.02, 'rgba(8,2,0,.60)');
+  /* 5. 골 안쪽 벽에 몽긋 맺힌 빛 */
+  line(Math.max(1,r*.006),'rgba(255,255,255,.34)', 0, null, sp.nx*r*.010, sp.ny*r*.010);
+  g.restore();
+}
+
+/* 타격: 누른 그 순간 한 번에 부서진다.
+   한 번 누르면 균열 한 번 · 소리 한 번 · 진동 한 번. 손을 뗀 뒤 두 번째 파열은 없다. */
 function fractureAt(nx,ny){
   var d=Math.sqrt(nx*nx+ny*ny);
   var br=.185+Math.random()*.075;
@@ -2406,29 +2473,35 @@ function fractureAt(nx,ny){
   var near=nearHole(nx,ny);
   var first=(waxS.taps===0);
   waxS.taps++;
-  /* 이미 금이 간 조각들 중 자리를 비켜 줄 만큼 늙은 것은 이번 충격에 떨어진다 */
-  for(var i=waxS.chips.length-1;i>=0;i--){
-    if(waxS.chips[i].age>0.10){ detachChip(waxS.chips[i]); waxS.chips.splice(i,1); }
-  }
-  var chip=makeBlob(nx,ny,br);
-  chip.age=0; chip.seed=Math.random()*1000;
-  waxS.chips.push(chip);
+  var last=(waxS.taps>=PIPN);
+  /* 이번 타격에서 곧바로 떨어져 나가는 조각 — 기다렸다 터지는 두 번째 파열은 없다 */
+  detachChip(makeBlob(nx,ny, br*(first?1.12:1)), first?11:7);
   /* 매번 다른 모양의 균열 문양 */
   addCrackWeb(nx,ny, near<.30?(3+((Math.random()*2)|0)):(4+((Math.random()*4)|0)));
   if(Math.random()<.55) addCrackWeb(nx,ny, 2+((Math.random()*3)|0));
+  /* 첫 타격: 타격점을 지나 공을 반으로 가르는 굵은 균열 */
+  if(first){
+    addSplit(nx,ny);
+  }else if(waxS.split){
+    /* 타격마다 파단선이 다시 벌어지며 톡 튄다 */
+    waxS.split.pop=1;
+  }
   waxS.lastTap={x:nx, y:ny};
   waxS.progress=Math.min(1,waxS.taps/PIPN);
-  A.crack(1.6+waxS.taps*.35);
-  buzz(waxS.taps>=PIPN?[52,22,36]:[38,14,26]);
   waxS.pressAmt=1;
   waxS.vy+=.55;
   waxS.wob=1; waxS.wobT=0;
   waxS.ballV+=2.2;
   waxS.ripples.push({x:nx*.58,y:ny*.58,r:.15,life:1});
-  spawnShards(first?10:5, first?1.1:.85, nx*.92, ny*.92);
+  spawnShards(first?6:3, first?1.15:.85, nx*.92, ny*.92);
   waxS.coreTarget=1;
   paintPips();
-  if(waxS.taps>=PIPN) shatterAll();
+  if(last){
+    shatterAll();            /* 7번째: 남은 껍질이 통째로 벗겨지며 마지막 파열 한 번 */
+  }else{
+    A.crack(1.6+waxS.taps*.3);
+    buzz([38,14,26]);
+  }
   wake();
 }
 
@@ -2436,10 +2509,6 @@ function shatterAll(){
   if(waxS.broken) return;
   waxS.broken=true;
   waxS.progress=1;
-  for(var ci=0;ci<waxS.chips.length;ci++){
-    spawnShards(3,.8, waxS.chips[ci].cx*.92, waxS.chips[ci].cy*.92);
-  }
-  waxS.chips=[];
   A.shatter();
   buzz([60,28,44]);
   spawnShards(22,1.7);
@@ -2579,7 +2648,7 @@ function recoil(){
   waxS.ripples=[];
   waxS.shards=[];
   waxS.polys=[];
-  waxS.chips=[];
+  waxS.split=null;
   waxS.taps=0;
   waxS.progress=0;
   waxS.lastTap=null;
@@ -2606,7 +2675,7 @@ function busy(){
   if(Math.abs(st.tilt)>.001||Math.abs(st.vtilt)>.001) return true;
   if(st.pressAmt>.004) return true;
   if(st.wob>.01) return true;
-  if(st.chips.length) return true;
+  if(st.split && st.split.pop>.002) return true;
   if(Math.abs(st.ballSq)>.0015||Math.abs(st.ballV)>.0015) return true;
   return false;
 }
@@ -2641,15 +2710,14 @@ function step(dt){
     if(rp.life<=0) st.ripples.splice(r,1);
   }
 
-  /* 금이 간 조각은 잠깐 붙어 있다가 한계에 이르면 떨어진다 */
-  for(var ci=st.chips.length-1;ci>=0;ci--){
-    var cp=st.chips[ci];
-    cp.age+=dt;
-    if(cp.age>0.34){ detachChip(cp); st.chips.splice(ci,1); }
+  /* 반토막 파단선이 타격마다 톡 튀는 반동 */
+  if(st.split && st.split.pop>0){
+    st.split.pop*=Math.pow(.02,dt);
+    if(st.split.pop<.002) st.split.pop=0;
   }
 
   /* the soft core shows through the bites */
-  st.coreTarget=(st.polys.length>0||st.chips.length>0||st.broken||(st.recoating&&st.coat<.9))?1:0;
+  st.coreTarget=(st.polys.length>0||st.broken||(st.recoating&&st.coat<.9))?1:0;
   st.coreA+=(st.coreTarget-st.coreA)*Math.min(1,dt*9);
 
   /* shell falls away once it is fully broken */
@@ -2762,33 +2830,6 @@ function drawShell(cx,cy,R){
   sc.save();
   sc.beginPath(); sc.arc(0,0,r,0,TAU); sc.clip();
   drawCracksOn(sc,r);
-  /* 아직 붙어 있는, 금이 간 조각: 들뜬 면 + 날카로운 균열 테두리 */
-  for(var ci=0;ci<st.chips.length;ci++){
-    var chp=st.chips[ci];
-    var g2=Math.min(1,chp.age/0.26);
-    sc.save();
-    /* 들뜬 조각이 만드는 그림자 */
-    sc.save();
-    sc.translate(r*.010*g2, r*.012*g2);
-    polyPath(sc,chp,r,0);
-    sc.fillStyle='rgba(30,14,6,'+(0.05+.16*g2)+')';
-    sc.fill();
-    sc.restore();
-    /* 조각 면은 살짝 밝게 (속이 비치는 왁스) */
-    polyPath(sc,chp,r,0);
-    sc.fillStyle=hsl(F.h,Math.min(100,F.s+6),Math.min(96,F.l+13),(.05+.13*g2));
-    sc.fill();
-    /* 날카로운 크랙 테두리 */
-    polyPath(sc,chp,r,0);
-    sc.strokeStyle='rgba(255,255,255,'+(.35+.5*g2)+')';
-    sc.lineWidth=Math.max(1,r*.011);
-    sc.stroke();
-    polyPath(sc,chp,r,Math.max(1.2,r*.011));
-    sc.strokeStyle='rgba(34,16,8,'+(.18+.3*g2)+')';
-    sc.lineWidth=Math.max(.8,r*.007);
-    sc.stroke();
-    sc.restore();
-  }
   /* 톱니 같은 껍질 구멍의 단면 — 캔 위에서 빛을 받는 밝은 왁스 테두리 */
   for(var i=0;i<st.polys.length;i++){
     var poly=st.polys[i];
@@ -2823,9 +2864,26 @@ function drawShell(cx,cy,R){
   sc.globalCompositeOperation='source-over';
   sc.restore();
 
+  /* 반토막: 껍질을 가로지르는 굵은 파단선을 새기고, 누른 지점의 왁스를 그 자리에서 떼어 낸다 */
+  var sp=st.split;
+  var splitOn=!!(sp && sp.pts && sp.pts.length>2);
   ctx.save();
   ctx.globalAlpha=fade;
   ctx.drawImage(shellCv,cx-shellSz/2,cy-shellSz/2,shellSz,shellSz);
+  if(splitOn) drawSplitSeam(ctx, sp, r, cx, cy, F);
+  /* 갈라진 반쪽 면의 미세한 명암 차 — 두 조각이 따로 놓인 것처럼 보인다 */
+  if(splitOn){
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.beginPath(); ctx.arc(0,0,r,0,TAU); ctx.clip();
+    ctx.rotate(Math.atan2(sp.ny, sp.nx));
+    var hg=ctx.createLinearGradient(0,0,r*.55,0);
+    hg.addColorStop(0,'rgba(28,12,4,.10)');
+    hg.addColorStop(.45,'rgba(28,12,4,.04)');
+    hg.addColorStop(1,'rgba(28,12,4,0)');
+    ctx.fillStyle=hg; ctx.fillRect(0,-r,r,r*2);
+    ctx.restore();
+  }
   ctx.restore();
 
   /* the wall you see down inside each bite: 두꺼운 껍질 단면 + 안쪽 그늘 */
@@ -3420,6 +3478,8 @@ window.__fidget={
       lastTap:waxS.lastTap?{x:+waxS.lastTap.x.toFixed(3), y:+waxS.lastTap.y.toFixed(3)}:null,
       crackLines:waxS.cracks.reduce(function(n,c){ return n+c.lines.length; },0),
       shards:waxS.shards.length,
+      taps:waxS.taps, peelCount:waxS.polys.length,
+      split:waxS.split?{pts:waxS.split.pts.length, pop:+(waxS.split.pop||0).toFixed(3)}:null,
       ballSq:waxS.ballSq, wob:waxS.wob, sx:waxS.sx, sy:waxS.sy,
       coreA:waxS.coreA, recoating:waxS.recoating, audio:!!A.ctx, audioState:A.ctx?A.ctx.state:'none',
       padSide:padSide, fidSide:fidSidePx, fidOn:fidOn, dialAng:+dialAng.toFixed(1), slVal:slVal, stkX:+stk.x.toFixed(1), stkY:+stk.y.toFixed(1),
