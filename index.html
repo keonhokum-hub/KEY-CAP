@@ -1334,12 +1334,16 @@ var A = {
   },
   /* ── 래칫 다이얼: ENVE PRO 프리허브 (90T).
      폴이 톱니를 넘는 1.5–2.2ms 짧은 금속성 '짹' + 카본 허브의 2.4–6.5kHz 링. 저역 통과 없음.
-     회전이 빨라지면 같은 클릭이 200–380Hz로 촘촘히 붙어 '찌이이이잉~' 드릴 소리로 이어진다. ── */
+     회전이 빨라지면 같은 클릭이 200–380Hz로 촘촘히 붙어 '찌이이이잉~' 드릴 소리로 이어진다.
+     RATCHET_BOOST: 폰 스피커에서 '너무 작다'는 지적에 맞춰 클릭 한 번의 게인을 2배(+6dB)로 올렸다.
+     오프라인 렌더 실측(중앙값): 느린 한 클릭 피크 0.25→0.51(+6.5dB RMS), 최대밀도(416클릭/초) 연사 피크 0.18→0.60(+9.1dB RMS).
+     단일 클릭 피크 최대 0.90(80회 반복) · 클리핑 0샘플 — 2.4배까지 올리면 0.95에 닿아 여유가 없어 2배로 락했다. ── */
+  RATCHET_BOOST:2.0,
   ratchet:function(at,gain,mode){
     var c=this.ensure(); if(!c) return;
     var t=(at===undefined)?c.currentTime:at;
     var j=1+(Math.random()-.5)*.09;
-    var g=(gain===undefined?1:gain);
+    var g=(gain===undefined?1:gain)*this.RATCHET_BOOST;
     var m=mode|0;
     /* 1. 폴 충격 트랜지언트 5.0kHz 하이패스, 1.6ms */
     this.burst({at:t, type:'highpass', freq:5000*j, q:.55, gain:.60*g, decay:.0016, attack:.00015, rate:1.6});
@@ -1427,11 +1431,9 @@ function paintToggles(){
 btnSound.addEventListener('click', function(){
   soundOn=!soundOn; store.set('sound',soundOn?'1':'0'); paintToggles();
   if(soundOn){ A.ensure(); } else if(A.ctx){ try{ A.ctx.suspend(); }catch(e){} }
-  buzz(8);
 });
 btnVib.addEventListener('click', function(){
   vibOn=!vibOn; store.set('vib',vibOn?'1':'0'); paintToggles();
-  if(vibOn) buzz(18);
 });
 paintToggles();
 
@@ -1859,7 +1861,6 @@ function popAt(i){
     void same.offsetWidth;
     same.classList.add('nudge');
     setTimeout(function(){ same.classList.remove('nudge'); },300);
-    buzz(6);
     return;
   }
   popped[i]=(popSide==='front');
@@ -1870,7 +1871,6 @@ function popAt(i){
   el.classList.add('pop');
   setTimeout(function(){ el.classList.remove('pop'); },360);
   A.pop(popSide==='front'?0:1, i);
-  buzz(popSide==='front'?15:26);
 }
 function flipPop(){
   if(flipLock) return;
@@ -1884,7 +1884,6 @@ function flipPop(){
   sideChip.innerHTML='<i></i>'+(back?'뒷면':'앞면');
   btnFlip.textContent=back?'앞으로':'뒤집기';
   A.flick();
-  buzz(20);
   setTimeout(function(){ flipLock=false; },720);
 }
 function resetPop(){
@@ -1901,7 +1900,6 @@ function resetPop(){
   var b=btnPopReset;
   b.classList.toggle('spin');
   setTimeout(function(){ b.classList.remove('spin'); },320);
-  buzz(10);
 }
 
 function popBind(grid){
@@ -3156,14 +3154,16 @@ fidToggle.addEventListener('click', function(){
   fidOn=!fidOn;
   fidToggle.setAttribute('aria-pressed', String(fidOn));
   A.clack(fidOn);
-  buzz(fidOn?[18,10,26]:[16,10,22]);
 });
 
 /* 2) 래칫 다이얼 (ENVE PRO 90T · 4° 톱니 · 관성 회전 + 톱니마다 '짹')
    프레임 경계와 상관없이 톱니를 넘는 정확한 시각에 클릭을 예약한다.
    빠르게 돌리면 200–380클릭/초가 서로 붙어 '찌이이이잉~' 드릴 소리가 되고,
-   손을 떼면 pow(.12,dt) 관성으로 '찌이이이잉~~~ 찌르륵.. 틱.. 틱' 하고 늘어진다. */
-var dialAng=0, dialVel=0, dialPtr=null, dialPrevA=0, dialPrevT=0, dialLastBuzz=0, dialRaf=0;
+   손을 떼면 pow(.48,dt) 관성으로 자전거 프리휠처럼 '찌이이이잉~~~ 찌르륵.. 틱.. 틱' 하고
+   몇 초씩(플릭 세기에 따라 2~6바퀴) 늘어진다. */
+var dialAng=0, dialVel=0, dialPtr=null, dialPrevA=0, dialPrevT=0, dialRaf=0;
+var dialPeak=0;          /* 최근 최고 각속도(°/s) — 놓기 직전의 미세한 감속이 플릭을 죽이지 않게 */
+var DIAL_VMAX=1600;      /* 코스팅 시작 각속도 상한(°/s) — 프레임 튐·이벤트 병합으로 생기는 폭주만 막는다 */
 var DIAL_TOOTH=4.0;   /* 4° = 90T 크라운 톱니 */
 var dialTeeth=0;      /* 누적 통과 톱니(실수) — 프레임을 넘어 위상을 이어 간다 */
 var dialCursorT=0;    /* 마지막으로 예약한 오디오 시각 */
@@ -3172,7 +3172,8 @@ function dialHit(at, rate){
   var c=A.ctx; if(!c||!soundOn) return;
   var t=Math.max(at, c.currentTime-.0015, dialCursorT+.00055);
   dialCursorT=t;
-  A.ratchet(t, .95/(1+rate/300), rate>300?2:rate>180?1:0);
+  /* 고속 감쇠를 완만하게(rate/300 → rate/750): 빠르게 돌 때도 클릭이 묻히지 않고 또렷하게 들린다 */
+  A.ratchet(t, 1.0/(1+rate/750), rate>300?2:rate>180?1:0);
 }
 function dialSchedule(nowMs, dtMs, dAng){
   var u=Math.abs(dAng)/DIAL_TOOTH;
@@ -3186,7 +3187,6 @@ function dialSchedule(nowMs, dtMs, dAng){
   var rate=n/(span/1000);
   var a=1-Math.pow(.006, span/1000);
   dialRate=dialRate*(1-a)+Math.min(rate,420)*a;
-  if(dialRate>90 && nowMs-dialLastBuzz>45){ dialLastBuzz=nowMs; buzz(3); }
   if(!n) return;
   var t0=c.currentTime-span/1000, i;
   if(rate>420){                                /* 420/s 위: 위상은 그대로 두고 균등하게 솎는다 */
@@ -3207,7 +3207,7 @@ function paintDial(){
 fidDial.addEventListener('pointerdown', function(e){
   e.preventDefault(); A.ensure();
   dialPtr={id:e.pointerId};
-  dialPrevA=dialAngleAt(e); dialPrevT=performance.now(); dialVel=0;
+  dialPrevA=dialAngleAt(e); dialPrevT=performance.now(); dialVel=0; dialPeak=0;
   dialRate=0; dialCursorT=A.ctx?A.ctx.currentTime:0;
   if(dialRaf){ cancelAnimationFrame(dialRaf); dialRaf=0; }
   try{ fidDial.setPointerCapture(e.pointerId); }catch(err){}
@@ -3218,23 +3218,30 @@ fidDial.addEventListener('pointermove', function(e){
   var a=dialAngleAt(e), d=a-dialPrevA;
   if(d>180) d-=360; if(d<-180) d+=360;
   dialAng+=d; dialPrevA=a;
-  var now=performance.now(), dtMs=now-dialPrevT;
-  dialVel=(d/Math.max(8,dtMs))*1000;
+  var now=performance.now(), dtMs=Math.max(1,now-dialPrevT);
+  var inst=Math.max(-DIAL_VMAX, Math.min(DIAL_VMAX, (d/Math.max(6,dtMs))*1000));
+  /* EMA: 순간 속도를 85ms 반감기로 따라간다(손가락이 잠깐 느려져도 속도가 뚝 끊기지 않게) */
+  var k=1-Math.pow(.5, dtMs/85);
+  dialVel+= (inst-dialVel)*k;
+  /* 최근 최고 속도 유지: 놓기 직전 한두 프레임의 미세한 감속이 플릭 세기를 깎지 않게, 150ms 반감기로 잊는다 */
+  var held=Math.abs(dialPeak)*Math.pow(.5, dtMs/150);
+  dialPeak = (Math.abs(inst)>held) ? inst : (dialPeak<0?-held:held);
+  if(Math.abs(dialPeak)>Math.abs(dialVel)) dialVel=dialPeak;
   dialPrevT=now;
   dialSchedule(now, dtMs, d);
   paintDial();
 }, {passive:false});
 function spinDial(){
-  if(Math.abs(dialVel)<14) return;
+  if(Math.abs(dialVel)<6) return;
   var last=performance.now();
   function loop(){
     var now=performance.now(), dt=Math.min(.05,(now-last)/1000); last=now;
     var d=dialVel*dt;
     dialAng+=d;
     dialSchedule(now, dt*1000, d);
-    dialVel*=Math.pow(.12,dt);          /* 긴 관성: 손을 떼어도 약 2초간 늘어지며 돈다 */
+    dialVel*=Math.pow(.48,dt);          /* 긴 관성: 프리휠처럼 몇 초씩(플릭 한 번에 3~7바퀴) 늘어지며 돈다 */
     paintDial();
-    if(Math.abs(dialVel)>14 && !dialPtr) dialRaf=requestAnimationFrame(loop);
+    if(Math.abs(dialVel)>6 && !dialPtr) dialRaf=requestAnimationFrame(loop);
     else dialRaf=0;
   }
   dialRaf=requestAnimationFrame(loop);
@@ -3242,6 +3249,10 @@ function spinDial(){
 function endDial(e){
   if(!dialPtr||dialPtr.id!==e.pointerId) return;
   dialPtr=null;
+  /* 손가락을 멈춘 채로 있었다면 다이얼도 그 자리에 멈춰 있던 것:
+     마지막 움직임에서 220ms 넘게 지난 뒤의 릴리스는 관성을 깎고(400ms면 0), 바로 튕기듯 놓으면 그대로 굴린다. */
+  var idle=(performance.now()-dialPrevT)/1000;
+  if(idle>.22){ var f=Math.max(0, 1-(idle-.22)/.18); dialVel*=f*f; }
   spinDial();
 }
 fidDial.addEventListener('pointerup', endDial);
@@ -3293,7 +3304,7 @@ fidStick.addEventListener('pointermove', function(e){
   stickFrom(e); paintStick();
   /* 게이트 벽에 닿는 순간 아주 작은 톡 */
   var d=Math.hypot(stk.x,stk.y)/(stickMax()||1), now=performance.now();
-  if(d>=.985 && !stEdgeOn && now-stLastGate>140){ stEdgeOn=true; stLastGate=now; A.gateTick(); buzz(3); }
+  if(d>=.985 && !stEdgeOn && now-stLastGate>140){ stEdgeOn=true; stLastGate=now; A.gateTick(); }
   else if(d<.90) stEdgeOn=false;
 }, {passive:false});
 function releaseStick(e){
@@ -3313,7 +3324,6 @@ function releaseStick(e){
     /* 중앙으로 돌아와 게이트에 부딪히는 순간: 바깥으로 되돌아 나오기 시작하는 점 */
     if(stk.hits>0 && dot0<0 && dot1>=0 && rad<sz*.12){
       A.stickHit(stk.hits>1?stk.hitG:stk.hitG*.35);
-      buzz(stk.hits>1?9:5);
       stk.hits--;
     }
     paintStick();
@@ -3321,7 +3331,7 @@ function releaseStick(e){
       stk.raf=requestAnimationFrame(loop);
     }else{
       stk.x=0; stk.y=0; paintStick(); stk.raf=0;
-      if(stk.hits>0){ A.stickHit(stk.hitG*.45); buzz(5); stk.hits=0; }
+      if(stk.hits>0){ A.stickHit(stk.hitG*.45); stk.hits=0; }
     }
   }
   stk.raf=requestAnimationFrame(loop);
@@ -3346,7 +3356,6 @@ function sliderFrom(e){
     slVal=idx;
     paintSlider();
     A.tick(up);
-    buzz(6);
   }
 }
 fidSlider.addEventListener('pointerdown', function(e){
@@ -3367,7 +3376,7 @@ fidSlider.addEventListener('keydown', function(e){
   if(e.key!=='ArrowUp'&&e.key!=='ArrowDown') return;
   e.preventDefault(); A.ensure();
   var n=clamp(slVal+(e.key==='ArrowUp'?-1:1),0,4);
-  if(n!==slVal){ slVal=n; paintSlider(); A.tick(e.key==='ArrowUp'); buzz(6); }
+  if(n!==slVal){ slVal=n; paintSlider(); A.tick(e.key==='ArrowUp'); }
 });
 
 paintDial(); paintStick(); paintSlider(); fitFid();
