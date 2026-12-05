@@ -2473,8 +2473,6 @@ function drawSplitSeam(g, sp, r, cx, cy, F){
   line(Math.max(2,r*.026), hsl(F.h,Math.min(70,F.s*.9),44,.9), -lit*r*.020, 0);
   /* 4. 갈라진 골 — 두 조각 사이의 검은 틈이 가장 깊다 */
   line(Math.max(2.2,r*.028),'rgba(12,4,2,.96)', 0, r*.018, 'rgba(8,2,0,.55)');
-  /* 5. 골 안쪽에 몽긋 맺힌 빛 */
-  line(Math.max(1,r*.006),'rgba(255,255,255,.30)', -lit*r*.004, 0);
   g.restore();
 }
 
