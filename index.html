@@ -151,36 +151,74 @@ main{flex:1 1 auto;min-height:0;position:relative}
 
 /* recessed switch well under the cap */
 .key .well{
-  position:absolute;inset:0;border-radius:20%;
+  position:absolute;inset:0;border-radius:12%;
   background:linear-gradient(180deg,#090c11,#04060a 68%,#090c12);
   box-shadow:inset 0 2px 5px rgba(0,0,0,.95),inset 0 -1px 0 rgba(255,255,255,.05);
 }
 /* the moving part — transform only, so the press is composited */
 .key .cap{
-  position:absolute;inset:0;border-radius:20%;
+  position:absolute;inset:0;border-radius:11%;overflow:hidden;
   transform:translate3d(0,0,0);
   transform-origin:50% 62%;
   will-change:transform;
   transition:transform 50ms cubic-bezier(.2,1.2,.35,1);
+  /* bevel geometry: outer square -> raised top face (top face inset 14% and
+     lifted 3% so the front skirt reads deeper, like a keycap seen from above) */
+  --fx1:14%;--fx2:86%;--fy1:11%;--fy2:83%;
 }
+/* round base silhouette the bevels are cut out of */
 .key .skirt{
-  position:absolute;inset:0;border-radius:20%;
-  background:linear-gradient(180deg,#3d4551 0%,#2f3742 46%,#171b22 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.22),
-    inset 1px 0 0 rgba(255,255,255,.07),
-    inset -1px 0 0 rgba(0,0,0,.45),
-    inset 0 -2px 3px rgba(0,0,0,.45);
+  position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(180deg,#39414c 0%,#222832 48%,#0d1015 100%);
 }
-/* the top face: smaller than the skirt, slight dish */
+/* four flat trapezoid side faces, lit top -> bottom, left -> right */
+.key .side{position:absolute;inset:0;pointer-events:none}
+.key .s-t{
+  clip-path:polygon(0 0,100% 0,var(--fx2) var(--fy1),var(--fx1) var(--fy1));
+  background:linear-gradient(180deg,#828c9a 0,#737d8a .6px,#505a66 1.6px,#4b535f 100%);
+}
+.key .s-l{
+  clip-path:polygon(0 0,var(--fx1) var(--fy1),var(--fx1) var(--fy2),0 100%);
+  background:linear-gradient(90deg,#6d7783 0,#5f6874 .6px,#464e59 1.6px,#3e4650 100%);
+}
+.key .s-r{
+  clip-path:polygon(100% 0,100% 100%,var(--fx2) var(--fy2),var(--fx2) var(--fy1));
+  background:linear-gradient(270deg,#4e5662 0,#414953 .6px,#343b45 1.6px,#2d333c 100%);
+}
+.key .s-b{
+  clip-path:polygon(100% 100%,0 100%,var(--fx1) var(--fy2),var(--fx2) var(--fy2));
+  background:linear-gradient(0deg,#48505b 0,#333b45 .8px,#232930 2px,#2b323b 100%);
+}
+/* crisp corner ridges: outer corner -> inner top corner */
+.key .rg{position:absolute;height:1px;pointer-events:none;transform-origin:0 50%;
+  box-shadow:0 1px 0 rgba(0,0,0,.30)}
+.key .rg.tl{left:0;top:0;width:17.8%;transform:rotate(38.2deg);
+  background:linear-gradient(90deg,rgba(255,255,255,.62),rgba(255,255,255,.30) 55%,rgba(255,255,255,.12))}
+.key .rg.tr{left:100%;top:0;width:17.8%;transform:rotate(141.8deg);
+  background:linear-gradient(90deg,rgba(255,255,255,.52),rgba(255,255,255,.22) 55%,rgba(255,255,255,.08))}
+.key .rg.br{left:100%;top:100%;width:22%;transform:rotate(230.5deg);
+  background:linear-gradient(90deg,rgba(255,255,255,.30),rgba(255,255,255,.14) 55%,rgba(255,255,255,.05))}
+.key .rg.bl{left:0;top:100%;width:22%;transform:rotate(309.5deg);
+  background:linear-gradient(90deg,rgba(255,255,255,.46),rgba(255,255,255,.20) 55%,rgba(255,255,255,.07))}
+/* the raised top face: bright top rim, shadow under its front edge */
 .key .face{
-  position:absolute;left:9.5%;right:9.5%;top:7.5%;bottom:10.5%;border-radius:16%;
-  overflow:hidden;
-  background:linear-gradient(168deg,#555e6c 0%,#49525f 40%,#3d4552 76%,#353d49 100%);
+  position:absolute;
+  left:var(--fx1);right:calc(100% - var(--fx2));
+  top:var(--fy1);bottom:calc(100% - var(--fy2));
+  border-radius:10%;overflow:hidden;
+  background:linear-gradient(168deg,#6e7987 0%,#5e6876 44%,#4f5865 82%,#4a5360 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.30),
-    inset 0 -2px 3px rgba(0,0,0,.34),
-    0 1px 1px rgba(0,0,0,.45);
+    inset 0 1px 0 rgba(255,255,255,.40),
+    inset 1px 0 0 rgba(255,255,255,.13),
+    inset 0 0 0 1px rgba(255,255,255,.08),
+    inset 0 -6px 6px -4px rgba(0,0,0,.30),
+    0 2px 3px rgba(0,0,0,.55);
+  transition:transform 55ms cubic-bezier(.2,1.2,.35,1);
+}
+/* thin outer edge line on the whole cap */
+.key .cap::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.10);
 }
 .key .face::before{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
@@ -202,11 +240,16 @@ main{flex:1 1 auto;min-height:0;position:relative}
 }
 .key.sym .lb,.key.sym .lg{font-size:calc(var(--kfs,20px) * .9)}
 
-/* pressed: the cap sinks and shrinks into the well, and its LED goes dark */
+/* pressed: the cap sinks into the well, the top face drops onto the skirt
+   (bevels compress, so it reads as real travel) and its LED goes dark */
 .key.is-down .cap{
-  transform:translate3d(0,var(--sink,2px),0) scale(.915);
+  transform:translate3d(0,var(--sink,2px),0) scale(.975);
   transition-duration:30ms;
   transition-timing-function:cubic-bezier(.15,.85,.3,1);
+}
+.key.is-down .face{
+  transform:translate3d(0,4%,0) scale(1.07);
+  transition:transform 30ms cubic-bezier(.15,.85,.3,1);
 }
 .key.is-down .lg{opacity:0}
 
@@ -384,7 +427,7 @@ canvas{display:block;touch-action:none;border-radius:26px}
   .pill .hex{font-size:10.5px}
 }
 @media (prefers-reduced-motion:reduce){
-  .view,.seg .thumb,.key .cap,.sheet .panel{transition-duration:.01ms!important}
+  .view,.seg .thumb,.key .cap,.key .face,.sheet .panel{transition-duration:.01ms!important}
 }
 </style>
 </head>
@@ -887,6 +930,8 @@ KEYFACES.forEach(function(row,ri){
     b.type='button'; b.className='key'+(ri===4?' sym':'');
     b.setAttribute('aria-label','키캡 '+ch);
     b.innerHTML='<i class="well"></i><span class="cap"><i class="skirt"></i>'+
+                '<i class="side s-t"></i><i class="side s-l"></i><i class="side s-r"></i><i class="side s-b"></i>'+
+                '<i class="rg tl"></i><i class="rg tr"></i><i class="rg br"></i><i class="rg bl"></i>'+
                 '<span class="face"><i class="lb">'+ch+'</i><i class="lg" aria-hidden="true">'+ch+'</i></span></span>';
     pad.appendChild(b); keyEls.push(b); lgEls.push(b.querySelector('.lg'));
   });
