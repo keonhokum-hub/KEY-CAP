@@ -1,7 +1,7 @@
 {
   "name": "KEY-CAP",
   "short_name": "KEY-CAP",
-  "description": "키캡 · 5×5 무지개 팝잇 · 왁뿌볼 피젯",
+  "description": "키캡 · 5×5 무지개 팝잇 · 왁뿌볼 · 피젯 패드",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
